@@ -36,6 +36,18 @@ function Get-File([string]$url, [string]$path, [string]$what) {
   }
 }
 
+# Removing a junction with Remove-Item -Recurse can walk into the folder it points at, which would
+# delete the checkout. rmdir only drops the link.
+function Remove-Target([string]$path) {
+  if (-not (Test-Path $path)) { return }
+  $item = Get-Item $path -Force
+  if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+    cmd /c rmdir "$path" | Out-Null
+  } else {
+    Remove-Item $path -Recurse -Force
+  }
+}
+
 # 1. The sidecar.
 $exePath = Join-Path $dataDir 'opencode-rune-cua-overlay.exe'
 if ($FromSource) {
@@ -61,12 +73,12 @@ if ($FromSource) {
 
 # 2. The plugin folder: link this checkout when there is one, otherwise use the release bundle.
 if (Test-Path (Join-Path $PSScriptRoot 'plugin.toml')) {
-  if (Test-Path $pluginDir) { Remove-Item $pluginDir -Recurse -Force }
+  Remove-Target $pluginDir
   cmd /c mklink /J "$pluginDir" "$PSScriptRoot" | Out-Null
 } else {
   $zip = Join-Path $env:TEMP "opencode-rune-cua-$([guid]::NewGuid().ToString('N')).zip"
   Get-File "$base/opencode-rune-cua-bundle.zip" $zip 'the plugin bundle'
-  if (Test-Path $pluginDir) { Remove-Item $pluginDir -Recurse -Force }
+  Remove-Target $pluginDir
   Expand-Archive -Path $zip -DestinationPath $pluginDir
   Remove-Item $zip -Force
 }
