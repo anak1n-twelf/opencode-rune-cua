@@ -6,38 +6,59 @@ being touched. It is a plugin for [OpenCode (Rune)](https://github.com/anomalyco
 
 Unofficial: not affiliated with or endorsed by Anomaly or Cua.
 
-```
-message.part.updated ──▶ init.luau ──stdin (T/A/H/Q)──▶ opencode-rune-cua-overlay.exe
-```
+![A window with the halo around it, while the agent drives it](docs/hero.svg)
+
+## What it looks like
+
+![The same desktop with the halo, and the agent's own capture of it without the halo](docs/capture.svg)
+
+The picture above is the whole idea in one frame: the halo is drawn for you, and it never appears
+in the screenshots the agent takes of its own work.
+
+A real capture, on this machine, with the Electron app in front:
+
+![The halo around a real application window](docs/screenshot-you.png)
 
 ## Requirements
 
 - Windows. The overlay is a Win32 layered window.
-- OpenCode (Rune) 1.15 or newer (`App:PluginDataDir`). On 1.13 the plugin loads and its
-  settings work; it just never draws.
-- `cua-driver` configured as an MCP server in OpenCode, as usual. The plugin only watches the
-  tool calls it already makes.
+- OpenCode (Rune) 1.15 or newer (`App:PluginDataDir`). On 1.13 the plugin loads and its settings
+  work; it just never draws.
+- `cua-driver` as an MCP server. The plugin only watches the tool calls it already makes.
 
 ## Install
 
-1. **Build the sidecar** (once, and after every change under `native/`):
+Nothing to compile:
 
-   ```powershell
-   .\native\build.ps1                     # official profile: %APPDATA%\rune-opencode
-   .\native\build.ps1 -Data <rune-data>   # or another data root, such as an isolated build
-   ```
+```powershell
+irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1 | iex
+```
 
-   It compiles with cargo (no dependencies, a second or two) and copies
-   `opencode-rune-cua-overlay.exe` into `<rune-data>\plugin-data\opencode-rune-cua\`,
-   which is where the plugin looks for it (`App:PluginDataDir`). No path is hardcoded.
-2. **Install the plugin** by placing this folder where OpenCode loads plugins
-   (`<rune-data>\plugins\opencode-rune-cua`, a copy or a junction), then enable it in
-   **Settings → Extensions → Plugins**. Disabling it there stops the sidecar too.
+It downloads the prebuilt overlay into `<data>/plugin-data/opencode-rune-cua/`, unpacks the plugin
+into `<data>/plugins/opencode-rune-cua/`, and prints the two steps left:
+
+1. Restart OpenCode (Rune).
+2. **Settings → Extensions → Plugins → Cua halo → Enable.**
+
+Then look at the plugin's **Status** row. If it says *No cua-driver call yet*, open
+**Settings → Extensions → MCPs** and add a local server that runs `cua-driver mcp` (the
+**cua-driver** row in the plugin copies that command for you).
+
+Other ways in:
+
+| | |
+| --- | --- |
+| `.\install.ps1` from a checkout | Links this folder instead of copying it, so edits are live. |
+| `.\install.ps1 -FromSource` | Builds the sidecar with cargo instead of downloading it (needs Rust). |
+| By hand | `opencode-rune-cua-bundle.zip` into `<data>/plugins/opencode-rune-cua/`, and `opencode-rune-cua-overlay.exe` into `<data>/plugin-data/opencode-rune-cua/`. |
+| `-Data <path>` | Any other data root, such as an isolated build. |
 
 ## Settings
 
 | Setting | |
 | --- | --- |
+| Status | What the halo is doing right now: off, waiting, drawing around *X*, stopped, or why it failed. |
+| cua-driver | Copies `cua-driver mcp`, the command the MCP server needs. |
 | Draw the halo | Turns the drawing off without disabling the plugin. |
 | Colour | Iris (violet to cyan), Ember, Mint or Rose. |
 | Fade after | 5, 10, 20, 45 or 90 seconds after the agent's last action. |
@@ -46,10 +67,10 @@ There is also a **Toggle the cua halo** command in the palette.
 
 ## Accessibility
 
-- **Reduced motion**: when OpenCode reports it (`App:ReducedMotion`), the halo stops breathing
-  and pulsing and draws a steady edge instead.
-- **Screen readers**: each new target is announced through `App:Announce` ("Agent is now in …"),
-  so the visual signal has a spoken equivalent.
+- **Reduced motion**: when OpenCode reports it (`App:ReducedMotion`), the halo stops breathing and
+  pulsing and draws a steady edge instead.
+- **Screen readers**: each new target is announced through `App:Announce` ("Agent is now in …"), so
+  the visual signal has a spoken equivalent.
 
 ## Why a Luau plugin and a Rust sidecar
 
@@ -57,24 +78,27 @@ OpenCode does not load native plugins at runtime: plugins are Luau folders, and 
 into the app. So the part that has to be Rust is the window, and the part that has to be a plugin
 is the Luau half.
 
-The sidecar draws because the plugin API cannot express what the halo needs: per-pixel alpha, a
-z-order slot directly above its target (not above every window), and exclusion from screen
-capture, so the agent never sees the halo in its own screenshots.
+![Server events feed the plugin, which drives the sidecar over stdin](docs/architecture.svg)
 
-The plugin reads each cua-driver call from the server's event stream
-(`message.part.updated`) and takes the target window from its arguments (`window_id`, `pid`,
-`app`, `window`, including inside `run_steps`). No MCP proxy: `cua-driver` stays configured
-exactly as it is.
+The sidecar draws because the plugin API cannot express what the halo needs: per-pixel alpha, a
+z-order slot directly above its target (not above every window), and exclusion from screen capture,
+so the agent never sees the halo in its own screenshots.
+
+The plugin reads each cua-driver call from the server's event stream (`message.part.updated`) and
+takes the target window from its arguments (`window_id`, `pid`, `app`, `window`, including inside
+`run_steps`). No MCP proxy: `cua-driver` stays configured exactly as it is.
 
 ## How it behaves
 
-The halo is feedback, not a control, and it follows three rules that keep it honest:
+![Working, fading and hidden](docs/states.svg)
 
 - It only ever marks a window the agent *named*. A listing (such as `list_windows`) never moves it.
 - It stays directly above that window in z-order, so anything covering the target covers the halo.
   What you see is what the agent can reach.
-- It hides when the agent says `end_session` or `kill_app`, when the window is minimised,
-  cloaked or closed, and after the idle timeout.
+- It hides when the agent says `end_session` or `kill_app`, when the window is minimised, cloaked or
+  closed, and after the idle timeout.
+- It follows window moves from `SetWinEventHook` events rather than a fixed frame rate, and idles at
+  a slow poll when there is nothing to draw.
 
 ## Debugging
 
@@ -95,9 +119,9 @@ The halo is feedback, not a control, and it follows three rules that keep it hon
 | `luau tests/parsers.luau` | 25 checks over the target parsers in `targets.luau`; plain Luau CLI, no host needed. |
 | `luau-compile init.luau` | Syntax check without the host. |
 
-Two workflows ship with the source: `checks.yml` runs all of it on every push, and
-`release.yml` attaches the built `.exe`, its SHA-256 and a source zip to a `v*` tag. They are not in
-this repository yet — the publishing token could not write workflow files — so upload them from the
+Two workflows ship with the source: `checks.yml` runs all of it on every push, and `release.yml`
+attaches the overlay, its SHA-256, the bundle and a source zip to a `v*` tag. They are not in this
+repository yet — the publishing token could not write workflow files — so upload them from the
 source copy, or push again with a token that has the `workflow` scope.
 
 ## Status: an experiment
@@ -127,4 +151,4 @@ talks to them. It copies no code from either.
 - Windows only (like the original).
 - If another window covers the target, it covers the halo too. That is deliberate: it shows what
   is really in front.
-- The binary is unsigned, so SmartScreen will warn on first run if you ship a prebuilt one.
+- The binary is unsigned, so SmartScreen will warn on first run.
