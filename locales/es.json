@@ -1,0 +1,18 @@
+{
+  "setting.enabled": "Dibujar el halo",
+  "setting.enabled.description": "Lo muestra alrededor de la ventana que el agente toca con cua-driver.",
+  "setting.palette": "Color",
+  "setting.palette.description": "El degradado que recorre el borde de la ventana.",
+  "setting.idle": "Se desvanece",
+  "setting.idle.description": "Cuánto aguanta el halo tras la última acción del agente.",
+  "palette.iris": "Iris",
+  "palette.ember": "Brasa",
+  "palette.mint": "Menta",
+  "palette.rose": "Rosa",
+  "idle.seconds": "{{count}} s",
+  "announce.target": "El agente está ahora en {{app}}",
+  "announce.pid": "proceso {{pid}}",
+  "announce.unknown": "otra ventana",
+  "command.toggle": "Alternar el halo de cua",
+  "command.toggle.description": "Activa o desactiva el halo alrededor de la ventana que maneja el agente."
+}
