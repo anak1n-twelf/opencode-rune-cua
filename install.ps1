@@ -1,0 +1,79 @@
+<#
+  Installs opencode-rune-cua into an OpenCode (Rune) profile: the plugin folder and the prebuilt
+  overlay sidecar. No Rust, no cargo, no build.
+
+  .\install.ps1                      # official profile (%APPDATA%\rune-opencode)
+  .\install.ps1 -Data <rune-data>    # another data root, such as an isolated build
+  .\install.ps1 -Version v0.1.0      # pin a release instead of the latest
+  .\install.ps1 -FromSource          # build the sidecar from this checkout instead of downloading
+#>
+param(
+  [string]$Data = (Join-Path $env:APPDATA 'rune-opencode'),
+  [string]$Version = 'latest',
+  [switch]$FromSource
+)
+$ErrorActionPreference = 'Stop'
+$repo = 'anak1n-twelf/opencode-rune-cua'
+$id = 'opencode-rune-cua'
+
+$plugins = Join-Path $Data 'plugins'
+$pluginDir = Join-Path $plugins $id
+$dataDir = Join-Path (Join-Path $Data 'plugin-data') $id
+New-Item -ItemType Directory -Force $plugins | Out-Null
+New-Item -ItemType Directory -Force $dataDir | Out-Null
+
+$base = if ($Version -eq 'latest') {
+  "https://github.com/$repo/releases/latest/download"
+} else {
+  "https://github.com/$repo/releases/download/$Version"
+}
+
+function Get-File([string]$url, [string]$path, [string]$what) {
+  try {
+    Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing
+  } catch {
+    throw "Could not download $what from $url`n$($_.Exception.Message)"
+  }
+}
+
+# 1. The sidecar.
+$exePath = Join-Path $dataDir 'opencode-rune-cua-overlay.exe'
+if ($FromSource) {
+  $build = Join-Path $PSScriptRoot 'native/build.ps1'
+  if (-not (Test-Path $build)) { throw '-FromSource needs the repository, not the release bundle.' }
+  & $build -Data $Data
+} else {
+  $tmp = Join-Path $env:TEMP "opencode-rune-cua-$([guid]::NewGuid().ToString('N')).exe"
+  Write-Host "Downloading the overlay from $base"
+  Get-File "$base/opencode-rune-cua-overlay.exe" $tmp 'the overlay'
+  try {
+    $expected = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content.Trim()
+    if ($expected) {
+      $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
+      if ($expected -ne $actual) { throw "SHA-256 mismatch: expected $expected, got $actual" }
+      Write-Host 'SHA-256 verified'
+    }
+  } catch [System.Net.WebException] {
+    Write-Host 'No .sha256 published for this release, skipping the check'
+  }
+  Move-Item $tmp $exePath -Force
+}
+
+# 2. The plugin folder: link this checkout when there is one, otherwise use the release bundle.
+if (Test-Path (Join-Path $PSScriptRoot 'plugin.toml')) {
+  if (Test-Path $pluginDir) { Remove-Item $pluginDir -Recurse -Force }
+  cmd /c mklink /J "$pluginDir" "$PSScriptRoot" | Out-Null
+} else {
+  $zip = Join-Path $env:TEMP "opencode-rune-cua-$([guid]::NewGuid().ToString('N')).zip"
+  Get-File "$base/opencode-rune-cua-bundle.zip" $zip 'the plugin bundle'
+  if (Test-Path $pluginDir) { Remove-Item $pluginDir -Recurse -Force }
+  Expand-Archive -Path $zip -DestinationPath $pluginDir
+  Remove-Item $zip -Force
+}
+
+Write-Host ''
+Write-Host 'opencode-rune-cua is installed'
+Write-Host "  plugin   $pluginDir"
+Write-Host "  sidecar  $exePath"
+Write-Host ''
+Write-Host 'Next: restart OpenCode (Rune), then Settings -> Extensions -> Plugins -> Cua halo -> Enable.'
