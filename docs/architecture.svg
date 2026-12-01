@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" role="img" aria-label="Server events feed the Luau plugin, which drives a Rust sidecar over stdin">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10z" fill="#5a5a6e"/>
+    </marker>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7C5CFF"/><stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="330" fill="#0d0d12"/>
+
+  <g font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13" text-anchor="middle">
+    <rect x="40" y="90" width="210" height="90" rx="10" fill="#1b1b23" stroke="#2e2e3a"/>
+    <text x="145" y="126" fill="#d4d4e0">OpenCode server</text>
+    <text x="145" y="148" fill="#7b7b8c" font-size="12">message.part.updated</text>
+
+    <rect x="330" y="90" width="210" height="90" rx="10" fill="#1b1b23" stroke="#2e2e3a"/>
+    <text x="435" y="126" fill="#d4d4e0">init.luau</text>
+    <text x="435" y="148" fill="#7b7b8c" font-size="12">targets.luau · prefs · a11y</text>
+
+    <rect x="620" y="90" width="210" height="90" rx="10" fill="#1b1b23" stroke="#2e2e3a"/>
+    <text x="725" y="126" fill="#d4d4e0">overlay.exe</text>
+    <text x="725" y="148" fill="#7b7b8c" font-size="12">Rust · no dependencies</text>
+
+    <rect x="910" y="90" width="210" height="90" rx="10" fill="#1b1b23" stroke="#2e2e3a"/>
+    <text x="1015" y="126" fill="#d4d4e0">layered window</text>
+    <text x="1015" y="148" fill="#7b7b8c" font-size="12">per-pixel alpha</text>
+
+    <g stroke="#5a5a6e" stroke-width="1.5" marker-end="url(#a)">
+      <path d="M250 135 H326"/>
+      <path d="M540 135 H616"/>
+      <path d="M830 135 H906"/>
+    </g>
+    <text x="288" y="124" fill="#8b8b9c" font-size="11">SSE</text>
+    <text x="578" y="124" fill="#8b8b9c" font-size="11">stdin T/A/H/Q</text>
+    <text x="868" y="124" fill="#8b8b9c" font-size="11">Win32</text>
+
+    <rect x="330" y="222" width="430" height="46" rx="10" fill="none" stroke="#3a3a48" stroke-dasharray="6 5"/>
+    <text x="545" y="250" fill="#5f5f72" font-size="12">MCP proxy in front of cua-driver — not needed</text>
+    <path d="M352 226 L738 264" stroke="#5a3a44" stroke-width="1.5"/>
+    <path d="M738 226 L352 264" stroke="#5a3a44" stroke-width="1.5"/>
+  </g>
+</svg>
