@@ -1,0 +1,18 @@
+{
+  "setting.enabled": "Draw the halo",
+  "setting.enabled.description": "Show it around the window an agent is touching through cua-driver.",
+  "setting.palette": "Colour",
+  "setting.palette.description": "The gradient the halo runs along the window edge.",
+  "setting.idle": "Fade after",
+  "setting.idle.description": "How long the halo stays after the agent's last action.",
+  "palette.iris": "Iris",
+  "palette.ember": "Ember",
+  "palette.mint": "Mint",
+  "palette.rose": "Rose",
+  "idle.seconds": "{{count}} s",
+  "announce.target": "Agent is now in {{app}}",
+  "announce.pid": "process {{pid}}",
+  "announce.unknown": "another window",
+  "command.toggle": "Toggle the cua halo",
+  "command.toggle.description": "Turn the halo around the window the agent is driving on or off."
+}
