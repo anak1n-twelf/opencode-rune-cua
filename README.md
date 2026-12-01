@@ -111,6 +111,10 @@ that matter — the name, the scope, the licence and the design calls you can re
 reviewed and approved by a person. Treat 0.1.0 in the literal sense: expect rough edges, and pin a
 commit if you build on it.
 
+Along the way the agent drove real windows with cua-driver — the stack this plugin instruments —
+and pointed the halo at them to check the drawing. That is the only part of this repository that
+was tested by looking at it rather than by reading it.
+
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
