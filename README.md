@@ -95,8 +95,10 @@ The halo is feedback, not a control, and it follows three rules that keep it hon
 | `luau tests/parsers.luau` | 25 checks over the target parsers in `targets.luau`; plain Luau CLI, no host needed. |
 | `luau-compile init.luau` | Syntax check without the host. |
 
-`.github/workflows/checks.yml` runs all of it on every push; `release.yml` attaches the built
-`.exe`, its SHA-256 and a source zip to a `v*` tag.
+Two workflows ship with the source: `checks.yml` runs all of it on every push, and
+`release.yml` attaches the built `.exe`, its SHA-256 and a source zip to a `v*` tag. They are not in
+this repository yet — the publishing token could not write workflow files — so upload them from the
+source copy, or push again with a token that has the `workflow` scope.
 
 ## Status: an experiment
 
