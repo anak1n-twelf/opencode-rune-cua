@@ -23,6 +23,10 @@ type Prefs = { enabled: boolean, idleSeconds: number, palette: string }
 
 local OVERLAY = "opencode-rune-cua-overlay.exe"
 
+-- What the agent-facing side needs: a local MCP server that runs `cua-driver mcp`. The copy
+-- button hands over the command so the MCP dialog is one paste away.
+local MCP_COMMAND = "cua-driver mcp"
+
 local PALETTES = {
 	{ value = "iris", color = "7C5CFF", color2 = "22D3EE" },
 	{ value = "ember", color = "FF7A45", color2 = "FFD166" },
@@ -57,6 +61,13 @@ return plugin.defineWindow(function(ctx)
 	local pending: { [string]: boolean } = {}
 	local announced = ""
 	local warned = false
+	local system = ctx:GetService("System")
+
+	-- Status shown in Settings, so "is it working?" never needs a log file.
+	local changed = ctx:CreateSignal()
+	local seen = 0
+	local lastError: string? = nil
+	local currentLabel = ""
 
 	local function t(key: string, args: { [string]: any }?): string
 		return i18n:T(key, args)
@@ -186,24 +197,30 @@ return plugin.defineWindow(function(ctx)
 			keepStdin = true,
 		})
 		overlay = handle
+		lastError = nil
+		changed:Fire()
 		handle.Exited:Connect(function(exit: any)
 			if overlay == handle then
 				overlay = nil
 			end
 			-- Whatever took it down, the next activity has to hand the new one its target again.
 			lastLine = ""
-			if type(exit) == "table" and exit.error and not warned then
-				warned = true
-				warn(
-					"[opencode-rune-cua] the overlay did not start: "
-						.. tostring(exit.error)
-						.. " (expected "
-						.. dir
-						.. "\\"
-						.. OVERLAY
-						.. ")"
-				)
+			if type(exit) == "table" and exit.error then
+				lastError = tostring(exit.error)
+				if not warned then
+					warned = true
+					warn(
+						"[opencode-rune-cua] the overlay did not start: "
+							.. lastError
+							.. " (expected "
+							.. dir
+							.. "\\"
+							.. OVERLAY
+							.. ")"
+					)
+				end
 			end
+			changed:Fire()
 		end)
 		return handle
 	end
@@ -223,6 +240,9 @@ return plugin.defineWindow(function(ctx)
 
 	local function setTarget(target: Target)
 		current = target
+		currentLabel = labelOf(target)
+		seen = seen + 1
+		changed:Fire()
 		local line = table.concat({
 			"T",
 			tostring(target.hwnd),
@@ -331,6 +351,52 @@ return plugin.defineWindow(function(ctx)
 		end
 		return options
 	end
+
+	-- One line that answers "is it working?", so nobody has to open a log to find out.
+	local function statusText(): string
+		changed:Version()
+		if not settings().enabled then
+			return t("status.off")
+		end
+		if lastError then
+			return t("status.error", { message = lastError })
+		end
+		if overlay and overlay:Running() then
+			local label = if currentLabel ~= "" then currentLabel else t("announce.unknown")
+			return t("status.running", { app = label })
+		end
+		if seen > 0 then
+			return t("status.stopped")
+		end
+		return t("status.waiting")
+	end
+
+	ctx:AddSetting({
+		id = "cua-halo-status",
+		title = t("setting.status"),
+		description = t("setting.status.description"),
+		keywords = "cua halo status overlay running working",
+		render = function(_view: any)
+			return ui.text(statusText(), { size = 12, color = "text-weak", truncate = true })
+		end,
+	})
+
+	ctx:AddSetting({
+		id = "cua-halo-connect",
+		title = t("setting.connect"),
+		description = t("setting.connect.description"),
+		keywords = "cua driver mcp connect install",
+		render = function(view: any)
+			return ui.button({
+				key = "cua-halo-connect",
+				text = t("action.copyCommand"),
+				variant = "outline",
+				onPress = view:Handler(function()
+					system:CopyText(MCP_COMMAND)
+				end),
+			})
+		end,
+	})
 
 	ctx:AddSetting({
 		id = "cua-halo-enabled",
