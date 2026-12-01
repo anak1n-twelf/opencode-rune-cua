@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="620" viewBox="0 0 1200 620" role="img" aria-label="A halo drawn around a window while an agent drives it">
+  <defs>
+    <linearGradient id="halo" x1="0" y1="0" x2="1" y2="0.72">
+      <stop offset="0" stop-color="#7C5CFF"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="bg" cx="0.5" cy="0.42" r="0.78">
+      <stop offset="0" stop-color="#18181f"/>
+      <stop offset="1" stop-color="#0b0b0f"/>
+    </radialGradient>
+    <filter id="glow" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="10"/></filter>
+    <filter id="near" x="-25%" y="-25%" width="150%" height="150%"><feGaussianBlur stdDeviation="3"/></filter>
+  </defs>
+  <rect width="1200" height="620" fill="url(#bg)"/>
+
+  <g>
+    <rect x="210" y="120" width="780" height="410" rx="12" fill="#191921"/>
+    <path d="M210 132a12 12 0 0 1 12-12h756a12 12 0 0 1 12 12v30H210z" fill="#212129"/>
+    <circle cx="238" cy="141" r="5" fill="#3b3b48"/><circle cx="256" cy="141" r="5" fill="#3b3b48"/><circle cx="274" cy="141" r="5" fill="#3b3b48"/>
+    <text x="600" y="146" fill="#717183" font-size="13" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" text-anchor="middle">notes.txt — Notepad</text>
+    <g fill="#2c2c38">
+      <rect x="246" y="196" width="440" height="10" rx="5"/>
+      <rect x="246" y="224" width="620" height="10" rx="5"/>
+      <rect x="246" y="252" width="520" height="10" rx="5"/>
+      <rect x="246" y="280" width="360" height="10" rx="5"/>
+      <rect x="246" y="336" width="580" height="10" rx="5"/>
+      <rect x="246" y="364" width="470" height="10" rx="5"/>
+      <rect x="246" y="392" width="300" height="10" rx="5"/>
+    </g>
+    <rect x="246" y="440" width="2" height="20" fill="#22D3EE" opacity="0.9"/>
+  </g>
+
+  <g fill="none">
+    <rect x="210" y="120" width="780" height="410" rx="12" stroke="url(#halo)" stroke-width="30" opacity="0.35" filter="url(#glow)"/>
+    <rect x="210" y="120" width="780" height="410" rx="12" stroke="url(#halo)" stroke-width="9" opacity="0.55" filter="url(#near)"/>
+    <rect x="210" y="120" width="780" height="410" rx="12" stroke="url(#halo)" stroke-width="4"/>
+    <rect x="215" y="125" width="770" height="400" rx="9" stroke="#22D3EE" stroke-width="1.5" opacity="0.22"/>
+  </g>
+
+  <text x="600" y="576" fill="#8b8b9c" font-size="15" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" text-anchor="middle">The halo follows the window cua-driver is driving — and it never appears in the agent's own screenshots.</text>
+</svg>
