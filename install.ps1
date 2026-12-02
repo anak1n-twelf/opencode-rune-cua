@@ -48,9 +48,13 @@ function Remove-Target([string]$path) {
   }
 }
 
+# Running through `irm | iex` leaves $PSScriptRoot empty; only a real checkout has plugin.toml next to us.
+$checkout = $PSScriptRoot -and (Test-Path (Join-Path $PSScriptRoot 'plugin.toml'))
+
 # 1. The sidecar.
 $exePath = Join-Path $dataDir 'opencode-rune-cua-overlay.exe'
 if ($FromSource) {
+  if (-not $checkout) { throw '-FromSource needs the repository, not the release script.' }
   $build = Join-Path $PSScriptRoot 'native/build.ps1'
   if (-not (Test-Path $build)) { throw '-FromSource needs the repository, not the release bundle.' }
   & $build -Data $Data
@@ -60,7 +64,10 @@ if ($FromSource) {
   Get-File "$base/opencode-rune-cua-overlay.exe" $tmp 'the overlay'
   $expected = $null
   try {
-    $expected = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content.Trim()
+    $raw = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content
+    # Windows PowerShell hands back a byte[] for an octet-stream asset; PowerShell 7 gives a string.
+    $expected = if ($raw -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw) } else { [string]$raw }
+    $expected = $expected.Trim()
   } catch {
     Write-Host 'No .sha256 published for this release, skipping the check'
   }
@@ -73,7 +80,7 @@ if ($FromSource) {
 }
 
 # 2. The plugin folder: link this checkout when there is one, otherwise use the release bundle.
-if (Test-Path (Join-Path $PSScriptRoot 'plugin.toml')) {
+if ($checkout) {
   Remove-Target $pluginDir
   cmd /c mklink /J "$pluginDir" "$PSScriptRoot" | Out-Null
 } else {
