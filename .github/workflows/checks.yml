@@ -1,0 +1,44 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Get Luau and StyLua
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Invoke-WebRequest -Uri 'https://github.com/luau-lang/luau/releases/latest/download/luau-windows.zip' -OutFile luau.zip
+          Invoke-WebRequest -Uri 'https://github.com/JohnnyMorganz/StyLua/releases/latest/download/stylua-windows-x86_64.zip' -OutFile stylua.zip
+          Expand-Archive luau.zip -DestinationPath tools
+          Expand-Archive stylua.zip -DestinationPath tools
+
+      - name: Format
+        run: .\tools\stylua.exe --check .
+
+      - name: Luau parses and the parsers pass
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\tools\luau-compile.exe init.luau | Out-Null
+          .\tools\luau-compile.exe targets.luau | Out-Null
+          .\tools\luau.exe tests\parsers.luau
+
+      - name: Rust
+        working-directory: native
+        run: |
+          cargo fmt --check
+          cargo clippy --release -- -D warnings
+          cargo build --release

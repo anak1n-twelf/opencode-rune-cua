@@ -58,15 +58,16 @@ if ($FromSource) {
   $tmp = Join-Path $env:TEMP "opencode-rune-cua-$([guid]::NewGuid().ToString('N')).exe"
   Write-Host "Downloading the overlay from $base"
   Get-File "$base/opencode-rune-cua-overlay.exe" $tmp 'the overlay'
+  $expected = $null
   try {
     $expected = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content.Trim()
-    if ($expected) {
-      $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
-      if ($expected -ne $actual) { throw "SHA-256 mismatch: expected $expected, got $actual" }
-      Write-Host 'SHA-256 verified'
-    }
-  } catch [System.Net.WebException] {
+  } catch {
     Write-Host 'No .sha256 published for this release, skipping the check'
+  }
+  if ($expected) {
+    $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
+    if ($expected -ne $actual) { throw "SHA-256 mismatch: expected $expected, got $actual" }
+    Write-Host 'SHA-256 verified'
   }
   Move-Item $tmp $exePath -Force
 }
@@ -81,6 +82,9 @@ if (Test-Path (Join-Path $PSScriptRoot 'plugin.toml')) {
   Remove-Target $pluginDir
   Expand-Archive -Path $zip -DestinationPath $pluginDir
   Remove-Item $zip -Force
+  if (-not (Test-Path (Join-Path $pluginDir 'plugin.toml'))) {
+    throw "The bundle did not contain plugin.toml; $pluginDir is incomplete."
+  }
 }
 
 Write-Host ''

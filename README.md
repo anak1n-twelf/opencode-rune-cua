@@ -44,6 +44,10 @@ Then look at the plugin's **Status** row. If it says *No cua-driver call yet*, o
 **Settings → Extensions → MCPs** and add a local server that runs `cua-driver mcp` (the
 **cua-driver** row in the plugin copies that command for you).
 
+The installer downloads from the repository's latest release, so that release has to exist. If the
+download fails, check the [Releases](https://github.com/anak1n-twelf/opencode-rune-cua/releases)
+page before anything else.
+
 Other ways in:
 
 | | |
@@ -120,9 +124,8 @@ takes the target window from its arguments (`window_id`, `pid`, `app`, `window`,
 | `luau-compile init.luau` | Syntax check without the host. |
 
 Two workflows ship with the source: `checks.yml` runs all of it on every push, and `release.yml`
-attaches the overlay, its SHA-256, the bundle and a source zip to a `v*` tag. They are not in this
-repository yet — the publishing token could not write workflow files — so upload them from the
-source copy, or push again with a token that has the `workflow` scope.
+builds the overlay and attaches it, its SHA-256, the plugin bundle and a source zip to a `v*` tag.
+Pushing a `v*` tag is the whole release process; the installer downloads from the resulting release.
 
 ## Status: an experiment
 
