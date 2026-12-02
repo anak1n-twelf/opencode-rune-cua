@@ -1,0 +1,6 @@
+# Keep the sources byte-identical on every runner: the Windows checks runner otherwise checks
+# Luau out with CRLF and StyLua rejects the line endings.
+* text=auto eol=lf
+*.exe binary
+*.png binary
+*.zip binary
