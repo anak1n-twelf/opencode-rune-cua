@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- README: add an "Install with an agent" section with a prompt that makes the agent verify the
+  install, the Rune version and the MCP entry instead of assuming. No code change.
+
 ## 0.1.0
 
 - Reads cua-driver tool calls from `message.part.updated` and draws a halo around the window they

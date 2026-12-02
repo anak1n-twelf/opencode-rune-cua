@@ -57,6 +57,35 @@ Other ways in:
 | By hand | `opencode-rune-cua-bundle.zip` into `<data>/plugins/opencode-rune-cua/`, and `opencode-rune-cua-overlay.exe` into `<data>/plugin-data/opencode-rune-cua/`. |
 | `-Data <path>` | Any other data root, such as an isolated build. |
 
+## Install with an agent
+
+If a coding agent has PowerShell on this machine, paste this. It is written so the agent verifies
+instead of assuming, and so it stops instead of "fixing" an MCP setup it does not understand.
+
+```text
+Install the OpenCode (Rune) plugin "Cua halo" from
+https://github.com/anak1n-twelf/opencode-rune-cua on this Windows machine.
+
+1. Run: irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1 | iex
+2. Require the line "SHA-256 verified", then confirm both paths exist:
+   %APPDATA%\rune-opencode\plugins\opencode-rune-cua\plugin.toml
+   %APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\opencode-rune-cua-overlay.exe
+3. Check that OpenCode (Rune) is 1.15 or newer. On 1.13 stop and tell me: the plugin loads but
+   never draws.
+4. Check that OpenCode has a local MCP server named cua-driver whose command is exactly:
+   cua-driver mcp
+   If it runs a proxy or another command, stop and show me the current config before changing it.
+5. Restart OpenCode (Rune), then Settings -> Extensions -> Plugins -> Cua halo -> Enable.
+6. Read the plugin's Status row and report it verbatim. Only say the halo works if Status says it
+   is drawing around a window after a cua-driver call.
+
+Do not install Rust, do not build from source, and do not copy files by hand unless the installer
+fails. If it fails, show me the exact error.
+```
+
+A shell can do steps 1–4. Steps 5–6 need the app's UI (or computer use); if the agent cannot drive
+the app, it should hand those two back to you instead of guessing.
+
 ## Settings
 
 | Setting | |
