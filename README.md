@@ -15,10 +15,6 @@ Unofficial: not affiliated with or endorsed by Anomaly or Cua.
 The picture above is the whole idea in one frame: the halo is drawn for you, and it never appears
 in the screenshots the agent takes of its own work.
 
-A real capture, on this machine, with the Electron app in front:
-
-![The halo around a real application window](docs/screenshot-you.png)
-
 ## Requirements
 
 - Windows. The overlay is a Win32 layered window.
@@ -139,7 +135,7 @@ takes the target window from its arguments (`window_id`, `pid`, `app`, `window`,
 | --- | --- |
 | `--log <file>` or `CUA_HALO_LOG` | Overlay log: start (with hook and motion state), resolved target, frame, own rect, show/hide. |
 | `--capture 1` or `CUA_HALO_CAPTURE=1` | Lets screen captures include the halo (to look at it; off by default). |
-| `--dump <file.bmp>` | Writes the first rendered halo over a dark backdrop, to check the artwork without a screen. |
+| `--dump <file.bmp>` | Writes the first rendered halo over a dark backdrop, to check the artwork without a screen. It needs a target: send `T <hwnd> <pid> <app> <window>` on stdin and keep it open. |
 | `--color / --color2 / --idle` | Passed by the plugin from its settings. |
 | `--still` | No breathing or pulse: the reduced-motion look. |
 

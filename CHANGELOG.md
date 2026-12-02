@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- README: remove the desktop captures. They showed a real session, and the drawings above them
+  already carry the idea. No code change.
+
 ## 0.1.1
 
 - README: add an "Install with an agent" section with a prompt that makes the agent verify the
