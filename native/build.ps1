@@ -5,7 +5,7 @@
   The plugin never hardcodes a path: it asks the host for App:PluginDataDir().
 
   .\build.ps1                                              # official Rune profile (%APPDATA%\rune-opencode)
-  .\build.ps1 -Data D:\Opencode\opencode-rune-fork\data   # the daily fork's isolated data
+  .\build.ps1 -Data $env:TEMP\rune-check\dirs              # an isolated RUNE_DIRS_ROOT test profile
   .\build.ps1 -NoInstall                                   # build only, print the exe path
 #>
 param(

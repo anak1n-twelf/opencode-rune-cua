@@ -1,0 +1,485 @@
+// Cua halo: an animated halo around the window an agent is driving through cua-driver, so the
+// person watching knows which window is being touched.
+//
+// Ported from opencode-rune-cua, which sat an MCP proxy in front of `cua-driver mcp` and read a
+// copy of the traffic. Rune needs no proxy: the host already hands every tool call to the plugin
+// as a server event, so the window comes from message.part.updated and cua-driver stays configured
+// exactly as it is. The drawing lives in a small Rust sidecar (native/), because the contract
+// cannot express what the halo needs: per-pixel alpha, a z-order slot directly above its target
+// instead of above every window, and exclusion from screen capture so the agent never sees it.
+//
+// Contract 1.13 with capability gates: the halo needs App.PluginDataDir (1.15) to find the
+// sidecar; reduced motion (1.14) and the screen-reader announcement (1.15) are used when present.
+
+const plugin = require("@opencode/plugin");
+const ui = require("@opencode/ui");
+const Targets = require("./targets");
+
+const OVERLAY = "opencode-rune-cua-overlay.exe";
+
+// What the agent-facing side needs: a local MCP server that runs `cua-driver mcp`. The copy
+// button hands over the command so the MCP dialog is one paste away.
+const MCP_COMMAND = "cua-driver mcp";
+
+const PALETTES = [
+	{ value: "iris", color: "7C5CFF", color2: "22D3EE" },
+	{ value: "ember", color: "FF7A45", color2: "FFD166" },
+	{ value: "mint", color: "34D399", color2: "22D3EE" },
+	{ value: "rose", color: "F472B6", color2: "818CF8" },
+];
+
+const IDLE_SECONDS = [5, 10, 20, 45, 90];
+const DEFAULT_IDLE = 20;
+
+function paletteOf(name) {
+	for (const entry of PALETTES) {
+		if (entry.value === name) {
+			return entry;
+		}
+	}
+	return PALETTES[0];
+}
+
+function isTable(value) {
+	return typeof value === "object" && value !== null;
+}
+
+// Luau `tonumber`: a number stays a number, a numeric string converts, anything else is nil.
+function tonumber(value) {
+	if (typeof value === "number") {
+		return value;
+	}
+	if (typeof value === "string" && value.trim() !== "") {
+		const n = Number(value.trim());
+		return Number.isNaN(n) ? undefined : n;
+	}
+	return undefined;
+}
+
+// A member of a host service that may not exist in this build; a missing one reads as undefined.
+function member(object, name) {
+	try {
+		return object[name];
+	} catch (e) {
+		return undefined;
+	}
+}
+
+module.exports = plugin.defineWindow((ctx) => {
+	const app = ctx.GetService("App");
+	const i18n = ctx.GetService("I18n");
+	const process = ctx.GetService("Process");
+	const server = ctx.GetService("Server");
+	const store = ctx.GetService("Store");
+
+	const prefs = store.Value("prefs", { enabled: true, idleSeconds: DEFAULT_IDLE, palette: "iris" });
+	let disposed = false;
+	let overlay = undefined;
+	let current = undefined;
+	let lastLine = "";
+	const pending = new Map();
+	let announced = "";
+	let warned = false;
+	const system = ctx.GetService("System");
+
+	// Status shown in Settings, so "is it working?" never needs a log file.
+	const changed = ctx.CreateSignal();
+	let seen = 0;
+	let lastError = undefined;
+	let currentLabel = "";
+
+	function t(key, args) {
+		return i18n.T(key, args);
+	}
+
+	// Stored preferences as the plugin understands them: a field added later, or a value written by
+	// an older version, must not break the halo.
+	function settings() {
+		const value = prefs.Get();
+		return {
+			enabled: value.enabled !== false,
+			idleSeconds: tonumber(value.idleSeconds) ?? DEFAULT_IDLE,
+			palette: typeof value.palette === "string" ? value.palette : "iris",
+		};
+	}
+
+	function save(patch) {
+		const nextPrefs = settings();
+		for (const [key, value] of Object.entries(patch)) {
+			nextPrefs[key] = value;
+		}
+		prefs.Set(nextPrefs);
+	}
+
+	// The sidecar sits in this plugin's data directory (native/build.ps1 puts it there). Earlier
+	// contracts have no such directory, so the halo stays off there.
+	function dataDir() {
+		if (typeof member(app, "PluginDataDir") !== "function") {
+			return undefined;
+		}
+		let dir;
+		try {
+			dir = app.PluginDataDir();
+		} catch (e) {
+			return undefined;
+		}
+		if (typeof dir === "string" && dir !== "") {
+			return dir;
+		}
+		return undefined;
+	}
+
+	// Reduced motion is the system preference; the halo then stops breathing and pulsing.
+	function reducedMotion() {
+		if (typeof member(app, "ReducedMotion") !== "function") {
+			return false;
+		}
+		try {
+			return app.ReducedMotion() === true;
+		} catch (e) {
+			return false;
+		}
+	}
+
+	function labelOf(target) {
+		if (target.window !== "") {
+			return target.window;
+		}
+		if (target.app !== "") {
+			return target.app;
+		}
+		if (target.pid > 0) {
+			return t("announce.pid", { pid: target.pid });
+		}
+		return t("announce.unknown");
+	}
+
+	// A halo is a visual signal; a screen reader gets the same information as a sentence.
+	function announce(target) {
+		if (typeof member(app, "Announce") !== "function") {
+			return;
+		}
+		const key = target.hwnd > 0 ? String(target.hwnd) : labelOf(target);
+		if (key === announced) {
+			return;
+		}
+		announced = key;
+		try {
+			app.Announce(t("announce.target", { app: labelOf(target) }));
+		} catch (e) {}
+	}
+
+	function stopOverlay() {
+		const handle = overlay;
+		overlay = undefined;
+		lastLine = "";
+		if (!handle) {
+			return;
+		}
+		try {
+			handle.Write("Q\n");
+		} catch (e) {}
+		// Give the sidecar a beat to close its window itself; the host kills it on dispose anyway.
+		task.delay(0.4, () => {
+			try {
+				if (handle.Running()) {
+					handle.Kill();
+				}
+			} catch (e) {}
+		});
+	}
+
+	function startOverlay() {
+		if (overlay && overlay.Running()) {
+			return overlay;
+		}
+		const dir = dataDir();
+		if (!dir) {
+			if (!warned) {
+				warned = true;
+				console.warn("[opencode-rune-cua] the host has no App:PluginDataDir (contract 1.15), so the halo stays off");
+			}
+			return undefined;
+		}
+		const look = paletteOf(settings().palette);
+		const args = [
+			"--idle",
+			String(Math.floor(settings().idleSeconds * 1000)),
+			"--color",
+			look.color,
+			"--color2",
+			look.color2,
+		];
+		if (reducedMotion()) {
+			args.push("--still");
+		}
+		const handle = process.Spawn({
+			program: dir + "\\" + OVERLAY,
+			args: args,
+			cwd: dir,
+			keepStdin: true,
+		});
+		overlay = handle;
+		lastError = undefined;
+		changed.Fire();
+		handle.Exited.Connect((exit) => {
+			if (overlay === handle) {
+				overlay = undefined;
+			}
+			// Whatever took it down, the next activity has to hand the new one its target again.
+			lastLine = "";
+			if (isTable(exit) && exit.error !== undefined && exit.error !== null && exit.error !== false) {
+				lastError = String(exit.error);
+				if (!warned) {
+					warned = true;
+					console.warn(
+						"[opencode-rune-cua] the overlay did not start: " +
+							lastError +
+							" (expected " +
+							dir +
+							"\\" +
+							OVERLAY +
+							")"
+					);
+				}
+			}
+			changed.Fire();
+		});
+		return handle;
+	}
+
+	function send(line) {
+		if (disposed || !settings().enabled) {
+			return;
+		}
+		const handle = startOverlay();
+		if (!handle) {
+			return;
+		}
+		try {
+			handle.Write(line + "\n");
+		} catch (e) {}
+	}
+
+	function setTarget(target) {
+		current = target;
+		currentLabel = labelOf(target);
+		seen = seen + 1;
+		changed.Fire();
+		const line = [
+			"T",
+			String(target.hwnd),
+			String(target.pid),
+			Targets.clean(target.app),
+			Targets.clean(target.window),
+		].join("\t");
+		announce(target);
+		if (line === lastLine) {
+			send("A");
+			return;
+		}
+		lastLine = line;
+		send(line);
+	}
+
+	function onToolPart(part) {
+		const state = isTable(part.state) ? part.state : undefined;
+		const id = typeof part.id === "string" ? part.id : "";
+		const status = state ? state.status : undefined;
+
+		// Refine a target that was only an app or a pid, now that the call has its result.
+		if (status === "completed" && id !== "" && pending.get(id) && state) {
+			pending.delete(id);
+			const found = Targets.result(state.metadata) ?? Targets.result(state.content);
+			if (found) {
+				setTarget(found);
+			}
+		}
+
+		const name = part.name;
+		if (typeof name !== "string") {
+			return;
+		}
+
+		if (Targets.named(name, "end_session") || Targets.named(name, "kill_app")) {
+			send("H");
+			return;
+		}
+
+		const tool = Targets.tool(name);
+		if (!tool) {
+			// The embedded browser's own tools still mean the agent is working: keep it awake.
+			if (current && name.includes("browser")) {
+				send("A");
+			}
+			return;
+		}
+
+		const input = state ? state.input : undefined;
+		const target = tool === "run_steps" ? Targets.fromRunSteps(input) : Targets.fromArgs(input);
+		if (target) {
+			if (target.hwnd <= 0) {
+				pending.set(id, true);
+			}
+			setTarget(target);
+		} else if (current) {
+			send("A");
+		}
+	}
+
+	if (typeof member(server, "OnEvent") === "function") {
+		const events = server.OnEvent("message.part.updated", { server: "*" });
+		events.Connect((event) => {
+			if (disposed || !settings().enabled) {
+				return;
+			}
+			const data = isTable(event) ? event.data : undefined;
+			const part = isTable(data) ? data.part : undefined;
+			if (isTable(part) && part.type === "tool") {
+				onToolPart(part);
+			}
+		});
+	}
+
+	// A colour, timing or motion change restarts the sidecar: its arguments are read at start.
+	prefs.Changed.Connect(() => {
+		stopOverlay();
+	});
+	const motionChanged = member(app, "ReducedMotionChanged");
+	if (isTable(motionChanged) && typeof motionChanged.Connect === "function") {
+		motionChanged.Connect(() => {
+			stopOverlay();
+		});
+	}
+
+	ctx.Disposing.Connect(() => {
+		disposed = true;
+		stopOverlay();
+	});
+
+	// -----------------------------------------------------------------------------------------------
+	// Settings
+
+	function idleOptions() {
+		const options = [];
+		for (const seconds of IDLE_SECONDS) {
+			options.push({ value: String(seconds), label: t("idle.seconds", { count: seconds }) });
+		}
+		return options;
+	}
+
+	function paletteOptions() {
+		const options = [];
+		for (const entry of PALETTES) {
+			options.push({ value: entry.value, label: t("palette." + entry.value) });
+		}
+		return options;
+	}
+
+	// One line that answers "is it working?", so nobody has to open a log to find out.
+	function statusText() {
+		changed.Version();
+		if (!settings().enabled) {
+			return t("status.off");
+		}
+		if (lastError !== undefined) {
+			return t("status.error", { message: lastError });
+		}
+		if (overlay && overlay.Running()) {
+			const label = currentLabel !== "" ? currentLabel : t("announce.unknown");
+			return t("status.running", { app: label });
+		}
+		if (seen > 0) {
+			return t("status.stopped");
+		}
+		return t("status.waiting");
+	}
+
+	ctx.AddSetting({
+		id: "cua-halo-status",
+		title: t("setting.status"),
+		description: t("setting.status.description"),
+		keywords: "cua halo status overlay running working",
+		render: (_view) => {
+			return ui.text(statusText(), { size: 12, color: "text-weak", truncate: true });
+		},
+	});
+
+	ctx.AddSetting({
+		id: "cua-halo-connect",
+		title: t("setting.connect"),
+		description: t("setting.connect.description"),
+		keywords: "cua driver mcp connect install",
+		render: (_view) => {
+			return ui.button({
+				key: "cua-halo-connect",
+				text: t("action.copyCommand"),
+				variant: "outline",
+				onPress: () => {
+					system.CopyText(MCP_COMMAND);
+				},
+			});
+		},
+	});
+
+	ctx.AddSetting({
+		id: "cua-halo-enabled",
+		title: t("setting.enabled"),
+		description: t("setting.enabled.description"),
+		keywords: "cua halo overlay window agent",
+		render: (_view) => {
+			return ui.switch({
+				key: "cua-halo-enabled",
+				checked: settings().enabled,
+				label: t("setting.enabled"),
+				onChange: (event) => {
+					save({ enabled: event.checked === true });
+				},
+			});
+		},
+	});
+
+	ctx.AddSetting({
+		id: "cua-halo-palette",
+		title: t("setting.palette"),
+		description: t("setting.palette.description"),
+		keywords: "cua halo color colour gradient",
+		render: (_view) => {
+			return ui.select({
+				key: "cua-halo-palette",
+				value: settings().palette,
+				options: paletteOptions(),
+				onChange: (event) => {
+					save({ palette: event.value });
+				},
+			});
+		},
+	});
+
+	ctx.AddSetting({
+		id: "cua-halo-idle",
+		title: t("setting.idle"),
+		description: t("setting.idle.description"),
+		keywords: "cua halo fade idle timeout",
+		render: (_view) => {
+			return ui.select({
+				key: "cua-halo-idle",
+				value: String(settings().idleSeconds),
+				options: idleOptions(),
+				onChange: (event) => {
+					save({ idleSeconds: tonumber(event.value) ?? DEFAULT_IDLE });
+				},
+			});
+		},
+	});
+
+	ctx.AddCommand({
+		id: "cua-halo-toggle",
+		title: t("command.toggle"),
+		description: t("command.toggle.description"),
+		keywords: "cua halo overlay window agent",
+		run: () => {
+			save({ enabled: !settings().enabled });
+		},
+	});
+});

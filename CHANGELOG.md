@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- **Runs on the current Rune.** Official OpenCode Rune dev-1391 and later run JavaScript plugins and load `init.js`;
+  the plugin now ships `init.js` and `targets.js` next to the Luau tree, which older Luau builds still load.
+- `native/build.ps1` no longer points at a private Rune fork's data folder.
+
 ## 0.1.2
 
 - README: remove the desktop captures. They showed a real session, and the drawings above them
