@@ -61,22 +61,27 @@ if ($FromSource) {
 } else {
   $tmp = Join-Path $env:TEMP "opencode-rune-cua-$([guid]::NewGuid().ToString('N')).exe"
   Write-Host "Downloading the overlay from $base"
-  Get-File "$base/opencode-rune-cua-overlay.exe" $tmp 'the overlay'
-  $expected = $null
   try {
-    $raw = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content
+    Get-File "$base/opencode-rune-cua-overlay.exe" $tmp 'the overlay'
+    # No checksum means no way to tell a good download from a hijacked one, so that is fatal.
+    try {
+      $raw = (Invoke-WebRequest -Uri "$base/opencode-rune-cua-overlay.exe.sha256" -UseBasicParsing).Content
+    } catch {
+      throw "Could not download the SHA-256 for the overlay from $base/opencode-rune-cua-overlay.exe.sha256; refusing to install an unverified overlay.`n$($_.Exception.Message)"
+    }
     # Windows PowerShell hands back a byte[] for an octet-stream asset; PowerShell 7 gives a string.
     $expected = if ($raw -is [byte[]]) { [Text.Encoding]::UTF8.GetString($raw) } else { [string]$raw }
-    $expected = $expected.Trim()
-  } catch {
-    Write-Host 'No .sha256 published for this release, skipping the check'
-  }
-  if ($expected) {
+    # Trim() does not remove a UTF-8 byte order mark, so strip it explicitly.
+    $expected = ($expected -replace '^﻿', '').Trim()
+    if (-not $expected) { throw "The SHA-256 published for this release is empty; refusing to install an unverified overlay." }
     $actual = (Get-FileHash $tmp -Algorithm SHA256).Hash
     if ($expected -ne $actual) { throw "SHA-256 mismatch: expected $expected, got $actual" }
     Write-Host 'SHA-256 verified'
+    Move-Item $tmp $exePath -Force
+  } finally {
+    # Never leave an unverified or partial download behind in %TEMP%.
+    if (Test-Path $tmp) { Remove-Item $tmp -Force }
   }
-  Move-Item $tmp $exePath -Force
 }
 
 # 2. The plugin folder: link this checkout when there is one, otherwise use the release bundle.
