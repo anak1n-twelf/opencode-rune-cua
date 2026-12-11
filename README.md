@@ -89,6 +89,7 @@ the app, it should hand those two back to you instead of guessing.
 | Status | What the halo is doing right now: off, waiting, drawing around *X*, stopped, or why it failed. |
 | cua-driver | Copies `cua-driver mcp`, the command the MCP server needs. |
 | Draw the halo | Turns the drawing off without disabling the plugin. |
+| Show the label | A small tag near the top edge of the halo that says *opencode is using this computer*. On by default. |
 | Colour | Iris (violet to cyan), Ember, Mint or Rose. |
 | Fade after | 5, 10, 20, 45 or 90 seconds after the agent's last action. |
 
@@ -138,6 +139,11 @@ takes the target window from its arguments (`window_id`, `pid`, `app`, `window`,
 | `--dump <file.bmp>` | Writes the first rendered halo over a dark backdrop, to check the artwork without a screen. It needs a target: send `T <hwnd> <pid> <app> <window>` on stdin and keep it open. |
 | `--color / --color2 / --idle` | Passed by the plugin from its settings. |
 | `--still` | No breathing or pulse: the reduced-motion look. |
+| `--label <text>` or `CUA_HALO_TEXT` | The text of the tag (default `opencode is using this computer`). An empty `CUA_HALO_TEXT` removes it. |
+| `--no-label` | No tag. The plugin passes it when *Show the label* is off. |
+
+The tag is drawn into the same bitmap as the halo, so it is excluded from screen capture too. To
+show it in a demo or a screenshot, start the overlay with `--capture 1` (or `CUA_HALO_CAPTURE=1`).
 
 ## Development
 

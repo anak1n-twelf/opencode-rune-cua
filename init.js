@@ -72,7 +72,7 @@ module.exports = plugin.defineWindow((ctx) => {
 	const server = ctx.GetService("Server");
 	const store = ctx.GetService("Store");
 
-	const prefs = store.Value("prefs", { enabled: true, idleSeconds: DEFAULT_IDLE, palette: "iris" });
+	const prefs = store.Value("prefs", { enabled: true, idleSeconds: DEFAULT_IDLE, palette: "iris", label: true });
 	let disposed = false;
 	let overlay = undefined;
 	let current = undefined;
@@ -100,6 +100,7 @@ module.exports = plugin.defineWindow((ctx) => {
 			enabled: value.enabled !== false,
 			idleSeconds: tonumber(value.idleSeconds) ?? DEFAULT_IDLE,
 			palette: typeof value.palette === "string" ? value.palette : "iris",
+			label: value.label !== false,
 		};
 	}
 
@@ -212,6 +213,9 @@ module.exports = plugin.defineWindow((ctx) => {
 		];
 		if (reducedMotion()) {
 			args.push("--still");
+		}
+		if (!settings().label) {
+			args.push("--no-label");
 		}
 		const handle = process.Spawn({
 			program: dir + "\\" + OVERLAY,
@@ -434,6 +438,23 @@ module.exports = plugin.defineWindow((ctx) => {
 				label: t("setting.enabled"),
 				onChange: (event) => {
 					save({ enabled: event.checked === true });
+				},
+			});
+		},
+	});
+
+	ctx.AddSetting({
+		id: "cua-halo-label",
+		title: t("setting.label"),
+		description: t("setting.label.description"),
+		keywords: "cua halo label text tag caption using this computer",
+		render: (_view) => {
+			return ui.switch({
+				key: "cua-halo-label",
+				checked: settings().label,
+				label: t("setting.label"),
+				onChange: (event) => {
+					save({ label: event.checked === true });
 				},
 			});
 		},

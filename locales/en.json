@@ -5,6 +5,8 @@
   "setting.connect.description": "Add a local MCP server in Settings → Extensions → MCPs that runs this command.",
   "setting.enabled": "Draw the halo",
   "setting.enabled.description": "Show it around the window an agent is touching through cua-driver.",
+  "setting.label": "Show the label",
+  "setting.label.description": "A small tag on the halo that says opencode is using this computer.",
   "setting.palette": "Colour",
   "setting.palette.description": "The gradient the halo runs along the window edge.",
   "setting.idle": "Fade after",

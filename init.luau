@@ -19,7 +19,7 @@ local Targets = require("@self/targets")
 type Target = Targets.Target
 type ToolState = { status: string?, input: any, metadata: any, content: any }
 type ToolPart = { id: string?, name: string?, type: string?, state: ToolState? }
-type Prefs = { enabled: boolean, idleSeconds: number, palette: string }
+type Prefs = { enabled: boolean, idleSeconds: number, palette: string, label: boolean }
 
 local OVERLAY = "opencode-rune-cua-overlay.exe"
 
@@ -53,7 +53,7 @@ return plugin.defineWindow(function(ctx)
 	local server = ctx:GetService("Server")
 	local store = ctx:GetService("Store")
 
-	local prefs = store:Value("prefs", { enabled = true, idleSeconds = DEFAULT_IDLE, palette = "iris" })
+	local prefs = store:Value("prefs", { enabled = true, idleSeconds = DEFAULT_IDLE, palette = "iris", label = true })
 	local disposed = false
 	local overlay: any = nil
 	local current: Target? = nil
@@ -81,6 +81,7 @@ return plugin.defineWindow(function(ctx)
 			enabled = value.enabled ~= false,
 			idleSeconds = tonumber(value.idleSeconds) or DEFAULT_IDLE,
 			palette = if type(value.palette) == "string" then value.palette else "iris",
+			label = value.label ~= false,
 		}
 	end
 
@@ -189,6 +190,9 @@ return plugin.defineWindow(function(ctx)
 		}
 		if reducedMotion() then
 			table.insert(args, "--still")
+		end
+		if not settings().label then
+			table.insert(args, "--no-label")
 		end
 		local handle = process:Spawn({
 			program = dir .. "\\" .. OVERLAY,
@@ -410,6 +414,23 @@ return plugin.defineWindow(function(ctx)
 				label = t("setting.enabled"),
 				onChange = view:Handler(function(event: any)
 					save({ enabled = event.checked == true })
+				end),
+			})
+		end,
+	})
+
+	ctx:AddSetting({
+		id = "cua-halo-label",
+		title = t("setting.label"),
+		description = t("setting.label.description"),
+		keywords = "cua halo label text tag caption using this computer",
+		render = function(view: any)
+			return ui.switch({
+				key = "cua-halo-label",
+				checked = settings().label,
+				label = t("setting.label"),
+				onChange = view:Handler(function(event: any)
+					save({ label = event.checked == true })
 				end),
 			})
 		end,
