@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **A label on the halo.** The overlay draws a small tag near the top edge that says "opencode is
+  using this computer", so anyone looking at the screen knows an agent is driving it. A new
+  **Show the label** setting (on by default) turns it off; the overlay takes `--label <text>` /
+  `CUA_HALO_TEXT` to change the text and `--no-label` to drop it.
+
 ## 0.2.0
 
 - **Runs on the current Rune.** Official OpenCode Rune dev-1391 and later run JavaScript plugins and load `init.js`;

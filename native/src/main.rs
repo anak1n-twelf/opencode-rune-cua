@@ -41,6 +41,7 @@ mod ffi {
     pub type HBRUSH = *mut c_void;
     pub type HDC = *mut c_void;
     pub type HBITMAP = *mut c_void;
+    pub type HFONT = *mut c_void;
     pub type HGDIOBJ = *mut c_void;
     pub type ATOM = u16;
     pub type WPARAM = usize;
@@ -262,6 +263,32 @@ mod ffi {
             section: HANDLE,
             offset: u32,
         ) -> HBITMAP;
+        pub fn CreateFontW(
+            height: i32,
+            width: i32,
+            escapement: i32,
+            orientation: i32,
+            weight: i32,
+            italic: u32,
+            underline: u32,
+            strike_out: u32,
+            charset: u32,
+            out_precision: u32,
+            clip_precision: u32,
+            quality: u32,
+            pitch_and_family: u32,
+            face: *const u16,
+        ) -> HFONT;
+        pub fn GetTextExtentPoint32W(
+            hdc: HDC,
+            text: *const u16,
+            count: i32,
+            size: *mut SIZE,
+        ) -> BOOL;
+        pub fn TextOutW(hdc: HDC, x: i32, y: i32, text: *const u16, count: i32) -> BOOL;
+        pub fn SetBkMode(hdc: HDC, mode: i32) -> i32;
+        pub fn SetTextColor(hdc: HDC, color: u32) -> u32;
+        pub fn GdiFlush() -> BOOL;
     }
 
     #[link(name = "dwmapi")]
@@ -294,6 +321,10 @@ mod ffi {
 const GLOW_OUT: f32 = 26.0; // the glow reaches this far outside the window edge
 const INNER: f32 = 5.0; // and this far inside
 const RADIUS: f32 = 10.0; // corner radius of the window edge
+
+/// The tag drawn near the top edge of the halo unless `--no-label` or an empty `CUA_HALO_TEXT`
+/// turns it off.
+const DEFAULT_LABEL: &str = "opencode is using this computer";
 
 #[derive(Clone, Copy)]
 struct Rgb {
@@ -410,6 +441,151 @@ fn paint(bits: *mut u32, bw: i32, bh: i32, frame: Frame, c1: Rgb, c2: Rgb) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Label
+
+/// Draws a small tag near the top edge, inside the window, over the halo bitmap: a dark capsule
+/// with a gradient rim and the text in white, so it reads on any window.
+///
+/// The glyphs come from GDI (Segoe UI, grayscale antialiasing) into a scratch bitmap that is used
+/// as a coverage mask, so the capsule keeps its per-pixel alpha. A window too narrow to hold the
+/// tag gets none.
+fn paint_label(bits: *mut u32, bw: i32, bh: i32, text: &str, scale: f32, c1: Rgb, c2: Rgb) {
+    let chars: Vec<u16> = text.encode_utf16().collect();
+    if chars.is_empty() {
+        return;
+    }
+    unsafe {
+        let dc = ffi::CreateCompatibleDC(std::ptr::null_mut());
+        if dc.is_null() {
+            return;
+        }
+        let face = wide("Segoe UI");
+        let font = ffi::CreateFontW(
+            -((13.0 * scale).round() as i32),
+            0,
+            0,
+            0,
+            600, // semibold
+            0,
+            0,
+            0,
+            1, // DEFAULT_CHARSET
+            0,
+            0,
+            4, // ANTIALIASED_QUALITY: grayscale, so the mask is a plain coverage value
+            0,
+            face.as_ptr(),
+        );
+        let old_font = ffi::SelectObject(dc, font);
+        let mut mask_bitmap: ffi::HBITMAP = std::ptr::null_mut();
+        let mut old_bitmap: ffi::HGDIOBJ = std::ptr::null_mut();
+
+        'work: {
+            let mut extent = ffi::SIZE::default();
+            ffi::GetTextExtentPoint32W(dc, chars.as_ptr(), chars.len() as i32, &mut extent);
+            let (tw, th) = (extent.cx.max(1), extent.cy.max(1));
+            let pad_x = (12.0 * scale).round() as i32;
+            let pad_y = (5.0 * scale).round() as i32;
+            let (pw, ph) = (tw + 2 * pad_x, th + 2 * pad_y);
+            let x0 = (bw - pw) / 2;
+            let y0 = GLOW_OUT as i32 + (8.0 * scale).round() as i32;
+            if x0 < GLOW_OUT as i32 + 8 || y0 + ph > bh {
+                break 'work;
+            }
+
+            let mut info: ffi::BITMAPINFO = std::mem::zeroed();
+            info.bmi_header.bi_size = std::mem::size_of::<ffi::BITMAPINFOHEADER>() as u32;
+            info.bmi_header.bi_width = tw;
+            info.bmi_header.bi_height = -th; // top-down rows
+            info.bmi_header.bi_planes = 1;
+            info.bmi_header.bi_bit_count = 32;
+            info.bmi_header.bi_compression = ffi::BI_RGB;
+            let mut mask_bits: *mut c_void = std::ptr::null_mut();
+            mask_bitmap = ffi::CreateDIBSection(
+                dc,
+                &info,
+                ffi::DIB_RGB_COLORS,
+                &mut mask_bits,
+                std::ptr::null_mut(),
+                0,
+            );
+            if mask_bitmap.is_null() || mask_bits.is_null() {
+                break 'work;
+            }
+            old_bitmap = ffi::SelectObject(dc, mask_bitmap);
+            // A fresh DIB section is black: white text on it leaves the glyph coverage.
+            ffi::SetBkMode(dc, 1); // TRANSPARENT
+            ffi::SetTextColor(dc, 0x00ff_ffff);
+            ffi::TextOutW(dc, 0, 0, chars.as_ptr(), chars.len() as i32);
+            ffi::GdiFlush();
+            let mask = mask_bits as *const u32;
+
+            let radius = ph as f32 * 0.5;
+            let half_run = (pw as f32 * 0.5 - radius).max(0.0);
+            let dark = Rgb {
+                r: 0x14,
+                g: 0x14,
+                b: 0x1c,
+            };
+            for y in 0..ph {
+                let row = bits.add(((y0 + y) * bw + x0) as usize);
+                for x in 0..pw {
+                    let dx = ((x as f32 + 0.5) - pw as f32 * 0.5).abs() - half_run;
+                    let dy = (y as f32 + 0.5) - ph as f32 * 0.5;
+                    let d = (dx.max(0.0).hypot(dy)) - radius;
+                    let cover = (0.5 - d).clamp(0.0, 1.0);
+                    if cover <= 0.0 {
+                        continue;
+                    }
+                    let rim = mix(c1, c2, x as f32 / pw as f32);
+                    let mut base = if d > -1.6 { rim } else { dark };
+                    let (mx, my) = (x - pad_x, y - pad_y);
+                    if mx >= 0 && mx < tw && my >= 0 && my < th {
+                        let ink = (mask.add((my * tw + mx) as usize).read() & 0xff) as f32 / 255.0;
+                        base = mix(
+                            base,
+                            Rgb {
+                                r: 255,
+                                g: 255,
+                                b: 255,
+                            },
+                            ink,
+                        );
+                    }
+
+                    // Source-over onto the halo pixel (both premultiplied BGRA).
+                    let a = 0.9 * cover;
+                    let dst = row.add(x as usize).read();
+                    let keep = 1.0 - a;
+                    let channel = |value: u8, shift: u32| {
+                        let back = ((dst >> shift) & 0xff) as f32;
+                        ((value as f32 * a + back * keep).round().clamp(0.0, 255.0)) as u32
+                    };
+                    let alpha = ((a * 255.0 + ((dst >> 24) & 0xff) as f32 * keep).round())
+                        .clamp(0.0, 255.0) as u32;
+                    row.add(x as usize).write(
+                        (alpha << 24)
+                            | (channel(base.r, 16) << 16)
+                            | (channel(base.g, 8) << 8)
+                            | channel(base.b, 0),
+                    );
+                }
+            }
+        }
+
+        if !old_bitmap.is_null() {
+            ffi::SelectObject(dc, old_bitmap);
+        }
+        if !mask_bitmap.is_null() {
+            ffi::DeleteObject(mask_bitmap);
+        }
+        ffi::SelectObject(dc, old_font);
+        ffi::DeleteObject(font);
+        ffi::DeleteDC(dc);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Target
 
 #[derive(Default, Clone, PartialEq)]
@@ -460,6 +636,9 @@ struct Config {
     /// asked for calm.
     motion: bool,
     log: Option<String>,
+    /// The tag drawn near the top edge of the halo. `--label <text>` or `CUA_HALO_TEXT` change it,
+    /// `--no-label` or an empty `CUA_HALO_TEXT` remove it.
+    label: Option<String>,
     /// `--dump <path>`: write the first rendered halo as a BMP over a dark backdrop, so the
     /// artwork can be checked in isolation (the window itself is excluded from capture).
     dump: Option<String>,
@@ -897,6 +1076,23 @@ impl Overlay {
                 self.cfg.color,
                 self.cfg.color2,
             );
+            if let Some(text) = self.cfg.label.as_deref() {
+                let dpi = ffi::GetDpiForWindow(self.resolved as ffi::HWND);
+                let scale = if dpi == 0 {
+                    1.0
+                } else {
+                    (dpi as f32 / 96.0).clamp(1.0, 3.0)
+                };
+                paint_label(
+                    bits as *mut u32,
+                    self.bmp_w,
+                    self.bmp_h,
+                    text,
+                    scale,
+                    self.cfg.color,
+                    self.cfg.color2,
+                );
+            }
             if let Some(path) = self.cfg.dump.take() {
                 dump_bitmap(bits as *const u32, self.bmp_w, self.bmp_h, &path);
             }
@@ -1273,6 +1469,13 @@ fn config() -> Config {
     let motion = !args.iter().any(|a| a == "--still");
     let log = pick("--log", "CUA_HALO_LOG");
     let dump = arg_value(&args, "--dump");
+    let label = if args.iter().any(|a| a == "--no-label") {
+        None
+    } else {
+        pick("--label", "CUA_HALO_TEXT")
+            .or_else(|| Some(DEFAULT_LABEL.to_string()))
+            .filter(|v| !v.trim().is_empty())
+    };
 
     Config {
         idle_ms,
@@ -1281,6 +1484,7 @@ fn config() -> Config {
         capture,
         motion,
         log,
+        label,
         dump,
     }
 }
