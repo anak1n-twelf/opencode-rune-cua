@@ -174,6 +174,40 @@ function result(node, depth) {
 	return undefined;
 }
 
+// Rune splits the tool name and its arguments across two events. Keep only
+// names, never raw input or tool results. Bound abandoned calls after reconnects.
+function sessionTools() {
+	const names = new Map();
+	return (event) => {
+		if (!isTable(event) || !isTable(event.data)) return;
+		const data = isTable(event.data.data) ? event.data.data : event.data;
+		if (typeof data.sessionID !== "string" || typeof data.id !== "string") return;
+		const key = JSON.stringify([event.serverId, data.sessionID, data.id]);
+		switch (event.type) {
+			case "session.tool.input.started": {
+				names.delete(key);
+				const name = data.name;
+				if (typeof name !== "string") return;
+				if (!M.tool(name) && !M.named(name, "end_session") && !M.named(name, "kill_app")) return;
+				if (names.size >= 256) names.delete(names.keys().next().value);
+				names.set(key, name);
+				return;
+			}
+			case "session.tool.failed":
+			case "session.tool.success":
+				names.delete(key);
+				return;
+			case "session.tool.called": {
+				const name = names.get(key);
+				names.delete(key);
+				if (!name || data.executed === true) return;
+				return { id: "", name, state: { status: "running", input: data.input } };
+			}
+		}
+	};
+}
+
+M.sessionTools = sessionTools;
 M.named = named;
 M.tool = tool;
 M.numberish = numberish;

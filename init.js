@@ -3,7 +3,7 @@
 //
 // Ported from opencode-rune-cua, which sat an MCP proxy in front of `cua-driver mcp` and read a
 // copy of the traffic. Rune needs no proxy: the host already hands every tool call to the plugin
-// as a server event, so the window comes from message.part.updated and cua-driver stays configured
+// as a server event, so the window comes from tool events and cua-driver stays configured
 // exactly as it is. The drawing lives in a small Rust sidecar (native/), because the contract
 // cannot express what the halo needs: per-pixel alpha, a z-order slot directly above its target
 // instead of above every window, and exclusion from screen capture so the agent never sees it.
@@ -319,10 +319,17 @@ module.exports = plugin.defineWindow((ctx) => {
 			return;
 		}
 
-		const input = state ? state.input : undefined;
+		let input = state ? state.input : undefined;
+		if (typeof input === "string") {
+			try {
+				input = JSON.parse(input);
+			} catch {
+				return;
+			}
+		}
 		const target = tool === "run_steps" ? Targets.fromRunSteps(input) : Targets.fromArgs(input);
 		if (target) {
-			if (target.hwnd <= 0) {
+			if (id !== "" && target.hwnd <= 0) {
 				pending.set(id, true);
 			}
 			setTarget(target);
@@ -332,6 +339,13 @@ module.exports = plugin.defineWindow((ctx) => {
 	}
 
 	if (typeof member(server, "OnEvent") === "function") {
+		const sessionTool = Targets.sessionTools();
+		server.OnEvent("session.tool.", { server: "*" }).Connect((event) => {
+			if (disposed || !settings().enabled) return;
+			const part = sessionTool(event);
+			if (part) onToolPart(part);
+		});
+
 		const events = server.OnEvent("message.part.updated", { server: "*" });
 		events.Connect((event) => {
 			if (disposed || !settings().enabled) {

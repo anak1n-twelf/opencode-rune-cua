@@ -67,6 +67,27 @@ check(
 check("control characters are stripped", Targets.clean("Notepad\t-\nUntitled") === "Notepad - Untitled");
 check("empty stays empty", Targets.clean("") === "");
 
+const consume = Targets.sessionTools();
+const emit = (type, fields, serverId = "local") =>
+	consume({ type: "session.tool." + type, serverId, data: { sessionID: "a", id: "1", ...fields } });
+const start = { name: "cua-driver_get_window_state" };
+const args = { input: { pid: 77, window_id: 4242 } };
+emit("input.started", start);
+check("other server", !emit("called", args, "remote"));
+check("other session", !emit("called", { ...args, sessionID: "b" }));
+check("other call", !emit("called", { ...args, id: "2" }));
+check("raw input is not a call", !emit("input.ended", { text: JSON.stringify(args.input) }));
+const part = emit("called", args);
+check("join name and window", part?.name === start.name && target(Targets.fromArgs(part.state.input)) === "4242|77||");
+check("consume once", !emit("called", args));
+emit("input.started", { name: "shell" });
+check("ignore unrelated pid", !emit("called", args));
+emit("input.started", start);
+emit("failed", {});
+check("failed before call", !emit("called", args));
+emit("input.started", { data: { ...start, sessionID: "a", id: "1" } });
+check("wrapped payload", emit("called", args)?.name === start.name);
+
 console.log(`${checks} checks, ${failures} failed`);
 if (failures > 0) {
 	throw new Error(`${failures} check(s) failed`);
