@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - **A label on the halo.** The overlay draws a small tag near the top edge that says "opencode is
   using this computer", so anyone looking at the screen knows an agent is driving it. A new
