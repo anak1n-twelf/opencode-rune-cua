@@ -44,16 +44,14 @@ opencode plugin add github:anak1n-twelf/opencode-rune-cua#main
 ```
 
 Without step 2 there is no halo. The plugin loads and its **Settings → Computer use** page, title bar pill, composer
-chip and **Stop** button work, but nothing is drawn and the Status row says why it could not start. Step 2 installs
+chip and **Stop** button work, but nothing is drawn; after the
+first cua-driver call the Status row says why the overlay could not start. Step 2 installs
 `opencode-rune-cua-overlay.exe`, `targets.js` and `mcp\proxy.mjs` into
 `%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\` from the latest release after its SHA-256 check, and never
 creates or changes `<data>\plugins\opencode-rune-cua`.
 
-The step 2 one-liner downloads `install.ps1` from
-`https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1`. It only works once the new
-`install.ps1` with `-OverlayOnly` is on `main`; before that the old script rejects the switch. The overlay and
-bundle it downloads come from the [latest release](https://github.com/anak1n-twelf/opencode-rune-cua/releases/latest),
-so that release has to exist.
+The script comes from `main`; the overlay and the proxy come from the
+[latest release](https://github.com/anak1n-twelf/opencode-rune-cua/releases/latest).
 
 Restart OpenCode (Rune) and confirm the plugin when it asks to trust its capabilities. With `#main`, OpenCode checks
 for updates at startup and every 24 hours, installs them and reloads the plugin. Remove the package with
@@ -132,8 +130,8 @@ Source: https://github.com/anak1n-twelf/opencode-rune-cua (branch main)
    If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
 3. Add the overlay and proxy beside the package with this PowerShell one-liner:
    & ([scriptblock]::Create((irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1))) -OverlayOnly
-   It downloads install.ps1 from main and the overlay and bundle from the latest release, so both have to be
-   published. Without this step there is no halo. It must not create or change the plugin folder.
+   It downloads install.ps1 from main and the overlay and proxy from the latest release. Without this step there is
+   no halo. It must not create or change the plugin folder.
 4. Download the repository source (or the source zip of a release) and copy skill\computer-use into
    %USERPROFILE%\.config\opencode\skills\computer-use, replacing an existing folder. If the target is a junction
    or reparse point, leave it and tell me.
