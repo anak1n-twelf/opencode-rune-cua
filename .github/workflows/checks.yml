@@ -30,7 +30,8 @@ jobs:
       - name: Plugin and MCP protocol
         shell: bash
         run: |
-          for file in app.js init.js overlay.js targets.js mcp/proxy.mjs; do node --check "$file"; done
+          for file in app.js init.js overlay.js targets.js mcp/proxy.mjs dev/check-package.mjs; do node --check "$file"; done
+          node dev/check-package.mjs
           node tests/parsers.js
           node tests/events.js
           node --test tests/proxy.test.mjs tests/settings.test.mjs tests/shared.test.mjs tests/install.test.mjs

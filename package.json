@@ -1,0 +1,26 @@
+{
+  "name": "opencode-rune-cua",
+  "version": "0.10.0",
+  "description": "An animated halo around the window an agent is driving with cua-driver, excluded from the agent's own screenshots.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anak1n-twelf/opencode-rune-cua.git"
+  },
+  "exports": {
+    "./gui-experimental": "./plugin.toml"
+  },
+  "files": [
+    "plugin.toml",
+    "app.js",
+    "init.js",
+    "overlay.js",
+    "targets.js",
+    "locales",
+    "mcp",
+    "skill",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ]
+}
