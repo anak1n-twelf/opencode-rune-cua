@@ -29,68 +29,63 @@ First remove an old manual copy of the plugin: `<data>\plugins\opencode-rune-cua
 copy). This plugin has only a GUI part, so Rune reports no error: while that folder exists, it keeps loading that copy
 and the package and its updates are not used. Leave it alone if it is a junction or reparse point to a checkout.
 
+Two steps:
+
+1. Install the GUI plugin:
+
 ```powershell
 opencode plugin add github:anak1n-twelf/opencode-rune-cua#main
 ```
 
-This installs the GUI plugin only: the **Settings → Computer use** page, the title bar pill, the composer chip and
-**Stop** button, the composer menu items and the palette command. With `#main`, OpenCode checks for updates at startup
-and every 24 hours, installs them and reloads the plugin. Confirm the plugin when OpenCode Desktop first asks to trust
-its capabilities. Remove it with `opencode plugin remove github:anak1n-twelf/opencode-rune-cua#main`.
+2. Add the overlay and proxy beside it:
 
-`opencode plugin add` does not install the parts outside the GUI plugin:
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1))) -OverlayOnly
+```
 
-- **The overlay is not included.** `opencode-rune-cua-overlay.exe` is built by the release workflow, not committed.
-  Until it is in `%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\opencode-rune-cua-overlay.exe`, the plugin
-  still loads and its settings, title bar pill and composer controls work, but no halo is drawn and the Status row
-  shows why it could not start. Download the executable from the
-  [latest release](https://github.com/anak1n-twelf/opencode-rune-cua/releases/latest) and check it against the
-  `.sha256` file beside it.
-- **No MCP server is added.** Add a local server that runs `cua-driver mcp` in
-  **Settings → Extensions → MCPs** (the **cua-driver** row in the plugin copies that command). The halo works for
-  calls that name the window literally. The optional proxy adds fast mode, click marks and the Esc-twice / Stop
-  rejection; see [Fast mode](#fast-mode) for where to put it. Never point the MCP command into the package folder:
-  Rune stores the package in a cache folder whose path changes on every update. Copy `targets.js` and
-  `mcp/proxy.mjs` (keeping the `mcp` folder name) to a stable folder such as
-  `%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\` and run
-  `node "%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\mcp\proxy.mjs" mcp`. Copy them again when a
-  release changes the proxy.
-- **The skill is not copied.** Copy the folder `skill/computer-use` from the repository (or the source zip of a
-  release) to `%USERPROFILE%\.config\opencode\skills\computer-use`. Copy it; do not link it into the package
-  folder, which changes on every update.
+Without step 2 there is no halo. The plugin loads and its **Settings → Computer use** page, title bar pill, composer
+chip and **Stop** button work, but nothing is drawn and the Status row says why it could not start. Step 2 installs
+`opencode-rune-cua-overlay.exe`, `targets.js` and `mcp\proxy.mjs` into
+`%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\` from the latest release after its SHA-256 check, and never
+creates or changes `<data>\plugins\opencode-rune-cua`.
 
-**The other way round:** run `opencode plugin remove github:anak1n-twelf/opencode-rune-cua#main` before using
-`install.ps1`, the zip or a manual copy. If the package is still installed when you run `install.ps1`, it installs
-the plugin folder anyway and Rune loads that copy instead of the package (no error); the package and its updates stay
-unused until you remove it.
+The step 2 one-liner downloads `install.ps1` from
+`https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1`. It only works once the new
+`install.ps1` with `-OverlayOnly` is on `main`; before that the old script rejects the switch. The overlay and
+bundle it downloads come from the [latest release](https://github.com/anak1n-twelf/opencode-rune-cua/releases/latest),
+so that release has to exist.
 
-### Complete install with install.ps1 (manual alternative)
+Restart OpenCode (Rune) and confirm the plugin when it asks to trust its capabilities. With `#main`, OpenCode checks
+for updates at startup and every 24 hours, installs them and reloads the plugin. Remove the package with
+`opencode plugin remove github:anak1n-twelf/opencode-rune-cua#main`; the overlay files in `plugin-data` stay until
+you delete them.
 
-`install.ps1` installs the complete plugin: the plugin folder, the prebuilt overlay in
-`<data>/plugin-data/opencode-rune-cua/` and the optional MCP command it prints. Use it instead of `opencode plugin add`,
-not together with it. If the package is already installed, remove it first with
-`opencode plugin remove github:anak1n-twelf/opencode-rune-cua#main`: `install.ps1` still installs the plugin folder, and
-Rune then loads that copy and stops using the package.
+Add a local MCP server in **Settings → Extensions → MCPs**. The direct command is `cua-driver mcp`; the halo works for
+calls that name the window literally. For fast mode, click marks and the Esc-twice / Stop rejection, use the installed
+proxy: `node "%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\mcp\proxy.mjs" mcp` (see
+[Fast mode](#fast-mode)). Never point an MCP command into the package folder: its cache path changes on every update.
 
-Nothing to compile:
+The skill is not installed: copy `skill/computer-use` from the repository (or the source zip of a release) to
+`%USERPROFILE%\.config\opencode\skills\computer-use`. Copy it; do not link it into the package folder, which
+changes on every update.
+
+### Manual install with install.ps1 or the zip
+
+`install.ps1` without the switch is the complete install for a manual copy: it puts the plugin in
+`<data>\plugins\opencode-rune-cua`, the overlay in `<data>\plugin-data\opencode-rune-cua\`, and checks both against
+the release's SHA-256. It stops before downloading when the package is named in the global `opencode.json(c)`
+(ignoring commented entries and disabled `-` entries); use `-OverlayOnly` instead, or remove the package first with
+`opencode plugin remove github:anak1n-twelf/opencode-rune-cua#main`. If the package is still installed when the folder
+is written, Rune loads the manual copy and stops using the package, with no error.
 
 ```powershell
 irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1 | iex
 ```
 
-It downloads the prebuilt overlay into `<data>/plugin-data/opencode-rune-cua/`, unpacks the plugin
-into `<data>/plugins/opencode-rune-cua/`, and prints the two steps left:
-
-1. Restart OpenCode (Rune).
-2. **Settings → Extensions → Plugins → Cua halo → Enable.**
-
-Then look at the plugin's **Status** row. If it says *No cua-driver call yet*, open
-**Settings → Extensions → MCPs** and add a local server that runs `cua-driver mcp` (the
-**cua-driver** row in the plugin copies that command for you).
-
-The installer downloads from the repository's latest release, so that release has to exist. If the
-download fails, check the [Releases](https://github.com/anak1n-twelf/opencode-rune-cua/releases)
-page before anything else.
+Then restart OpenCode (Rune), enable **Settings → Extensions → Plugins → Computer use**, and add the MCP server
+(`cua-driver mcp`, or the optional command the installer prints). The installer downloads from the latest release, so
+that release has to exist; if the download fails, check the
+[Releases](https://github.com/anak1n-twelf/opencode-rune-cua/releases) page. It does not copy the skill.
 
 Other ways in:
 
@@ -98,24 +93,23 @@ Other ways in:
 | --- | --- |
 | `.\install.ps1` from a checkout | Links this folder instead of copying it, so edits are live. |
 | `.\install.ps1 -FromSource` | Builds the sidecar with cargo instead of downloading it (needs Rust). |
+| `.\install.ps1 -OverlayOnly` | Only the overlay and proxy files in `plugin-data`, beside an installed package. |
 | By hand | `opencode-rune-cua-bundle.zip` into `<data>/plugins/opencode-rune-cua/`, and `opencode-rune-cua-overlay.exe` into `<data>/plugin-data/opencode-rune-cua/`. |
 | `-Data <path>` | Any other data root, such as an isolated build. |
 | `-Version <tag>` | Another release. Those before v0.10.0 publish no SHA-256 for the plugin bundle and also need `-AllowUnverifiedBundle`. |
 
-The installer checks the overlay and the plugin bundle against the SHA-256 published with the release, and only
-replaces what is installed once both are good. The hashes come from the same release, so they catch a damaged or
-swapped download, not a compromised release. The installer does not copy the skill: copy `skill/computer-use` from
-the repository or the source zip as described above.
+The hashes come from the same release, so they catch a damaged or swapped download, not a compromised release.
 
 ## Updating
 
 With `#main`, OpenCode checks for updates at startup and every 24 hours, installs a newer commit and reloads the
 plugin; if the new version fails to load, the previous one keeps running and stays installed. Without `#main`, run
 `opencode plugin update`. The package lives in a cache folder whose path changes on every update, so everything
-outside the package stays as it is: the overlay in `%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\`, the
-plugin's preferences in Rune's store, and the MCP entry. Copies you made beside the plugin are not updated
-automatically: copy the proxy files and the skill again when a release changes them. After updating the proxy files,
-stop the old proxy process (reactivating the MCP entry does not restart it) so Rune starts the new one.
+outside it stays where it is: the overlay and proxy in
+`%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\`, the plugin's preferences and the MCP entry. When a release
+changes the overlay or proxy, run the step 2 `-OverlayOnly` one-liner again; the skill is copied by hand, so copy it
+again if it changed. After updating the proxy files, stop the old proxy process (reactivating the MCP entry does not
+restart it) so Rune starts the new one.
 
 With `install.ps1` or the zip, run the installer again (or replace `<data>\plugins\opencode-rune-cua` by hand) and
 restart Rune. Preferences and the overlay in the data folder stay.
@@ -136,27 +130,28 @@ Source: https://github.com/anak1n-twelf/opencode-rune-cua (branch main)
    loading that copy and the package is not used.
 2. Run: opencode plugin add github:anak1n-twelf/opencode-rune-cua#main
    If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
-3. Download opencode-rune-cua-overlay.exe from the latest release into
-   %APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\ and verify it against the .sha256 file from the same
-   release. Do not download the plugin bundle or copy the plugin folder: the package is the plugin.
+3. Add the overlay and proxy beside the package with this PowerShell one-liner:
+   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/anak1n-twelf/opencode-rune-cua/main/install.ps1))) -OverlayOnly
+   It downloads install.ps1 from main and the overlay and bundle from the latest release, so both have to be
+   published. Without this step there is no halo. It must not create or change the plugin folder.
 4. Download the repository source (or the source zip of a release) and copy skill\computer-use into
    %USERPROFILE%\.config\opencode\skills\computer-use, replacing an existing folder. If the target is a junction
-   or reparse point, leave it and tell me. Do not point an MCP server command into the installed package folder.
+   or reparse point, leave it and tell me.
 5. Do not edit other plugins or other entries in opencode.json. Do not add the MCP server, the optional proxy or
    restart Rune yourself. Report the installed version, then tell me to confirm the plugin in OpenCode Desktop, to
    reload it in Settings > Extensions > Plugins if needed, and to add a local MCP server that runs `cua-driver mcp`
-   in Settings > Extensions > MCPs.
+   in Settings > Extensions > MCPs (or the installed proxy command for fast mode).
 
 If anything fails, stop and show me the error.
 ```
 
 ## Fast mode
 
-Keep one local MCP server named `cua-driver`. For fast mode use the command printed by
-the installer: with it the plugin folder is `<data>\plugins\opencode-rune-cua`, and in a checkout it is the
-checkout folder. With `opencode plugin add`, do not use the package folder (its cache path changes on every update):
-copy `targets.js` and `mcp/proxy.mjs` to a stable folder as described in [Install](#install) and point the command at
-that copy. Preserve existing permission settings and any explicit driver path.
+Keep one local MCP server named `cua-driver`. For fast mode use the installed proxy. After the step 2
+`-OverlayOnly` install it is in `%APPDATA%\rune-opencode\plugin-data\opencode-rune-cua\mcp\proxy.mjs`; with
+`install.ps1` use the optional command it prints for the plugin folder. Never point the MCP command into the
+`opencode plugin add` package folder: its cache path changes on every update. Preserve existing permission settings
+and any explicit driver path.
 
 The same proxy lets the halo follow agents that run code. Rune sends such a call as source text, and when the agent
 builds `pid` and `window_id` from variables only the MCP traffic knows the window. The proxy writes it to `feed.txt`
@@ -173,7 +168,7 @@ new one.
 }
 ```
 
-Reconnect MCP after changing the command. Enable Cua halo in Rune for visual feedback.
+Reconnect MCP after changing the command. Enable Computer use in Rune for visual feedback.
 Only Rune launches the Rust overlay. The proxy has no drawing code. The direct command
 `cua-driver mcp` also works for users who just want the halo.
 
