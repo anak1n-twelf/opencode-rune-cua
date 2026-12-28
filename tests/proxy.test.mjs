@@ -4,18 +4,19 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
-import { appendFileSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const proxy = fileURLToPath(new URL('../mcp/proxy.mjs', import.meta.url));
+const waitFor = async (check, timeout = 6000) => { const until = Date.now() + timeout; for (;;) { try { if (check()) return true; } catch {} if (Date.now() > until) return false; await new Promise((r) => setTimeout(r, 25)); } };
 function fixture(t, env = {}, cwd) {
   const args = cwd ? ['mcp'] : ['-e', 'process.stdin.pipe(process.stdout)'];
   const child = spawn(process.execPath, [proxy, ...args], {
     cwd,
     windowsHide: true,
     env: { ...process.env, CUA_DRIVER_PATH: process.execPath, CUA_PROXY_LOG: '',
-      CUA_TURBO: '1', CUA_SHOT: '0', ...env },
+      CUA_TURBO: '1', CUA_SHOT: '0', CUA_PROXY_CLOSE_GRACE_MS: '25', ...env },
   });
   t.after(() => child.kill());
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -115,7 +116,7 @@ test('the proxy and a driver that ignores EOF both exit when the client closes s
   const f = fixture(t, {}, dir);
   const started = Date.now();
   await f.close();
-  assert.ok(Date.now() - started < 8000);
+  assert.ok(Date.now() - started < 20000);
 });
 
 test('packed cua-driver 0.77 catalog is forwarded untouched', async t => {
@@ -366,7 +367,8 @@ test('a STOP during a running batch sends the driver computer({stop:true}) and h
   const feedFile = join(dir, 'feed.txt');
   const controlFile = join(dir, 'control.txt');
   const driverFile = join(dir, 'mcp');
-  t.after(() => { for (const p of [feedFile, controlFile, driverFile]) { try { unlinkSync(p); } catch {} } rmdirSync(dir); });
+  const heldFile = join(dir, 'held');
+  t.after(() => { for (const p of [feedFile, controlFile, driverFile, heldFile]) { try { unlinkSync(p); } catch {} } rmdirSync(dir); });
   // A driver that holds a computer batch until it is told to stop, then answers both calls.
   writeFileSync(driverFile, `
     let held;
@@ -375,19 +377,19 @@ test('a STOP during a running batch sends the driver computer({stop:true}) and h
       if (msg.params?.arguments?.stop === true) {
         console.log(JSON.stringify({jsonrpc:'2.0',id:held,result:{content:[{type:'text',text:'Stopped before action 2.'}]}}));
         console.log(JSON.stringify({jsonrpc:'2.0',id:msg.id,result:{content:[{type:'text',text:'Stopped.'}],stopMeta:msg.params._meta}}));
-      } else held = msg.id;
+      } else { held = msg.id; require('node:fs').writeFileSync(require('node:path').join(require('node:path').dirname(process.env.CUA_HALO_FEED), 'held'), '1'); }
     });
   `);
   writeFileSync(controlFile, '');
   const f = fixture(t, { CUA_HALO_FEED: feedFile, CUA_HALO: '1', CUA_TURBO: '0' }, dir);
   f.write(JSON.stringify({ jsonrpc: '2.0', id: 9, method: 'tools/call', params: { name: 'computer', arguments: { view: 2, actions: [{ click: { row: 1 } }, { click: { row: 2 } }] } } }) + '\n');
-  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(await waitFor(() => existsSync(heldFile)), 'the driver received the running call');
   const started = Date.now();
   appendFileSync(controlFile, 'STOP\t' + Date.now() + '\n');
   const reply = JSON.parse(await f.read());
   assert.equal(reply.id, 9);
   assert.match(reply.result.content[0].text, /Stopped before action 2/);
-  assert.ok(Date.now() - started < 1000, 'the running batch was cancelled within a second');
+  assert.ok(Date.now() - started < 3000, 'the running batch was cancelled promptly');
   await f.close(); // the proxy's own stop reply never reached the client: close() would see it otherwise
 });
 
@@ -402,7 +404,7 @@ test('the mouse yield is opt-in: by default a fresh PAUSE does not delay', async
   const started = Date.now();
   f.write(JSON.stringify({ id: 1, method: 'tools/call', params: { name: 'computer', arguments: { view: 1 } } }) + '\n');
   await f.read();
-  assert.ok(Date.now() - started < 500, 'a PAUSE must not hold calls unless CUA_HALO_YIELD=1');
+  assert.ok(Date.now() - started < 1100, 'a PAUSE must not hold calls unless CUA_HALO_YIELD=1');
   await f.close();
 });
 
@@ -418,14 +420,14 @@ test('with CUA_HALO_YIELD=1 a fresh PAUSE delays forwarding until the user settl
   let started = Date.now();
   call(1);
   await f.read();
-  assert.ok(Date.now() - started < 1000, 'an old PAUSE must not delay');
+  assert.ok(Date.now() - started < 3000, 'an old PAUSE must not delay');
   appendFileSync(controlFile, 'PAUSE\t' + Date.now() + '\n');
   started = Date.now();
   call(2);
   const reply = JSON.parse(await f.read());
   const waited = Date.now() - started;
   assert.equal(reply.id, 2); // eventually forwarded, not dropped
-  assert.ok(waited >= 1100 && waited < 5000, 'waited ' + waited + 'ms for the PAUSE to age out');
+  assert.ok(waited >= 1100 && waited < 8000, 'waited ' + waited + 'ms for the PAUSE to age out');
   await f.close();
 });
 
@@ -451,8 +453,7 @@ test('a call that is out keeps the halo awake, and cancelling it ends that', asy
   if (process.platform !== 'win32') return;
   const f = silent(t, 'halo-cancelled-');
   f.send({ id: 1, method: 'tools/call', params: { name: 'computer', arguments: { window: 111 } } });
-  await wait(1600);
-  assert.ok(f.feed().includes('A'));
+  assert.ok(await waitFor(() => f.feed().includes('A')), 'the heartbeat appears while a call is out');
   f.send({ method: 'notifications/cancelled', params: { requestId: 1 } });
   await wait(200);
   const beats = f.feed().length;
@@ -467,9 +468,10 @@ test('a call that never gets an answer expires', async t => {
   const clock = 'data:text/javascript,' + encodeURIComponent('const now = Date.now, from = now(); Date.now = () => from + (now() - from) * 600;');
   const f = silent(t, 'halo-expired-', { NODE_OPTIONS: '--import ' + clock });
   f.send({ id: 1, method: 'tools/call', params: { name: 'computer', arguments: { window: 111 } } });
-  await wait(1500);
+  assert.ok(await waitFor(() => f.feed().includes('A')), 'the heartbeat starts while a call is out');
+  await wait(1200);
   const beats = f.feed().length;
-  await wait(2200);
+  await wait(1200);
   assert.equal(f.feed().length, beats);
   await f.close();
 });

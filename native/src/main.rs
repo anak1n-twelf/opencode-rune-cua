@@ -1564,9 +1564,6 @@ impl Overlay {
         self.glow = (GLOW_OUT * scale).round() as i32;
         self.bmp_w = w + 2 * self.glow;
         self.bmp_h = h + 2 * self.glow;
-        if self.bmp_w <= 0 || self.bmp_h <= 0 {
-            return;
-        }
         unsafe {
             let screen = ffi::GetDC(std::ptr::null_mut());
             self.mem_dc = ffi::CreateCompatibleDC(screen);

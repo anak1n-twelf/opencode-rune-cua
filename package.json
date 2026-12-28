@@ -1,6 +1,6 @@
 {
   "name": "opencode-rune-cua",
-  "version": "0.10.0",
+  "version": "0.10.1",
   "description": "An animated halo around the window an agent is driving with cua-driver, excluded from the agent's own screenshots.",
   "license": "MIT",
   "repository": {

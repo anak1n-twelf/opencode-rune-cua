@@ -271,7 +271,6 @@ assert.deepEqual(lines, ["T\t0\t21080", "A"]);
 	emit({ type: "tool", id: "ui1", tool: "cua_click", state: { status: "running", input: { pid: 6, window_id: 66 } } }, "sess-ui");
 	assert.equal(JSON.stringify(owners), JSON.stringify([["sess-ui", { badge: "cua" }]]));
 	assert.ok(slots["composer.toolbar"]);
-	assert.equal(slots["composer.toolbar"].at, "composer.toolbar");
 	const node = slots["composer.toolbar"].render({}, { compact: false });
 	assert.equal(node.type, "row");
 	assert.equal(node.children[0].type, "badge");

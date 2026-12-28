@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.1 - 2026-12-28
+
+### Fixed
+
+- A `window_id` or app name written inside a text string in a code-mode script is no longer taken as the window being driven.
+- A variable name stands for a window only after the line that declares it.
+
 ## 0.10.0 - 2026-12-22
 
 Lighter overlay, one halo for all windows, and a halo that comes back when it should. The new plugin, proxy and

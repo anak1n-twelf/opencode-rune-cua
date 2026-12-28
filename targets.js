@@ -98,9 +98,6 @@ function numberish(value) {
 }
 
 function clean(text) {
-	if (text === "") {
-		return "";
-	}
 	// Lua `%c`: the control characters.
 	return text.replace(/[\x00-\x1f\x7f]+/g, " ");
 }
@@ -488,6 +485,68 @@ function withoutStrings(text) {
 	return out;
 }
 
+// The index of the quote closing the literal that starts at `start`, skipping escaped quotes.
+function closingQuoteAt(text, start) {
+	const quote = text[start];
+	for (let i = start + 1; i < text.length; i++) {
+		if (text[i] === "\\") {
+			i = i + 1;
+		} else if (text[i] === quote) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Like withoutStrings, but keeps string contents where the string is part of the argument structure:
+// a quoted object key (`{"window_id": 5}`) or the value of a target key (`launch: "Notepad"`).
+// Any other string, including one holding `"window_id": 99`, is blanked out before the target regexes run.
+function literalArgsOf(text) {
+	let out = "";
+	const stack = [];
+	let quote = "";
+	let keep = false;
+	let escaped = false;
+	for (let i = 0; i < text.length; i++) {
+		const ch = text[i];
+		if (quote !== "") {
+			if (escaped) {
+				escaped = false;
+			} else if (ch === "\\") {
+				escaped = true;
+			} else if (ch === quote) {
+				quote = "";
+				out = out + ch;
+			} else if (keep) {
+				out = out + ch;
+			}
+			continue;
+		}
+		if (ch === "\"" || ch === "'" || ch === "`") {
+			const close = closingQuoteAt(text, i);
+			let after = close + 1;
+			while (after < text.length && /\s/.test(text[after])) {
+				after = after + 1;
+			}
+			const prev = out.replace(/\s+$/, "").slice(-1);
+			const inObject = stack[stack.length - 1] === "{";
+			const isKey = inObject && (prev === "{" || prev === ",") && close >= 0 && text[after] === ":";
+			const isTargetValue = /(?:["']?)(?:window_?[iI]d|window|pid|select|app|launch)["']?\s*:\s*$/.test(out);
+			quote = ch;
+			keep = isKey || isTargetValue;
+			out = out + ch;
+		} else {
+			if (ch === "{" || ch === "[" || ch === "(") {
+				stack.push(ch);
+			} else if (ch === "}" || ch === "]" || ch === ")") {
+				stack.pop();
+			}
+			out = out + ch;
+		}
+	}
+	return out;
+}
+
 // Whether a call says anything about the halo. The packed generic names only count on the cua
 // server, never on another MCP server.
 function relevant(serverName, name) {
@@ -513,9 +572,6 @@ function aliasedCalls(code) {
 		}
 		const alias = { index: match.index, variable: match[1], serverName: match[2] ?? match[3] ?? "", name: match[4] ?? match[5] };
 		aliases.push(alias);
-		if (!byName.has(alias.variable)) {
-			byName.set(alias.variable, alias);
-		}
 	}
 	const events = [];
 	if (aliases.length === 0) {
@@ -568,6 +624,7 @@ function fromCode(code) {
 	let app = "";
 	for (const event of events) {
 		const name = event.name;
+		const literalArgs = literalArgsOf(event.args);
 		const stopHere = name === "computer" && event.args.includes("stop") && /\bstop\s*:\s*true\b/.test(withoutStrings(event.args));
 		if (name === "end_session" || name === "kill_app") {
 			hide = true;
@@ -580,30 +637,31 @@ function fromCode(code) {
 			hide = false; // a later window tool (a non-stop computer included) cancels the hide
 		}
 		// Literal targets come from this call's own arguments, searched in source order.
-		for (const m of event.args.matchAll(/["']?window_?[iI]d["']?\s*:\s*(\d+)/g)) {
+		for (const m of literalArgs.matchAll(/["']?window_?[iI]d["']?\s*:\s*(\d+)/g)) {
 			hwnd = Number(m[1]);
 		}
 		// Packed surface literals: computer({window: 3344852}).
 		if (name === "computer") {
-			for (const m of event.args.matchAll(/["']?window["']?\s*:\s*(\d+)/g)) {
+			for (const m of literalArgs.matchAll(/["']?window["']?\s*:\s*(\d+)/g)) {
 				hwnd = Number(m[1]);
 			}
 		}
-		for (const m of event.args.matchAll(/["']?pid["']?\s*:\s*(\d+)/g)) {
+		for (const m of literalArgs.matchAll(/["']?pid["']?\s*:\s*(\d+)/g)) {
 			pid = Number(m[1]);
 		}
 		if (name === "apps") {
-			for (const m of event.args.matchAll(/["']?select["']?\s*:\s*(\d+)/g)) {
+			for (const m of literalArgs.matchAll(/["']?select["']?\s*:\s*(\d+)/g)) {
 				pid = Number(m[1]);
 			}
 		}
-		const appMatch = /["']?app["']?\s*:\s*["']([^"'\n]{1,120})["']/.exec(event.args);
+		const quoted = /(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')/;
+		const appMatch = new RegExp(`["']?app["']?\\s*:\\s*${quoted.source}`).exec(literalArgs);
 		if (appMatch) {
-			app = appMatch[1];
+			app = appMatch[1] ?? appMatch[2];
 		} else if (name === "apps") {
-			const launched = /["']?launch["']?\s*:\s*["']([^"'\n]{1,120})["']/.exec(event.args);
+			const launched = new RegExp(`["']?launch["']?\\s*:\\s*${quoted.source}`).exec(literalArgs);
 			if (launched) {
-				app = launched[1];
+				app = launched[1] ?? launched[2];
 			}
 		}
 	}

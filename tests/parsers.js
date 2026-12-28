@@ -115,6 +115,44 @@ check("launch counts only for apps", target(Targets.fromArgs({ launch: "Notepad"
 check("numeric window counts only for computer", target(Targets.fromArgs({ window: 99 }, "computer")) === "99|0||" && Targets.fromArgs({ window: 99 }, "click") === undefined);
 check("legacy window_id still counts for legacy tools", target(Targets.fromArgs({ window_id: 99 }, "click")) === "99|0||");
 
+// Quoted object keys are literal keys, and must survive while fake keys inside values do not.
+check("code: quoted keys keep window_id and pid",
+	target(Targets.fromCode('await tools["cua-driver"].computer({"window_id": 5, "pid": 7})').target) === "5|7||");
+check("code: quoted launch key names the app",
+	target(Targets.fromCode('await tools["cua-driver"].apps({"launch":"Notepad"})').target) === "0|0|Notepad|");
+check("code: quoted select key is a pid",
+	target(Targets.fromCode('await tools["cua-driver"].apps({"select":1234})').target) === "0|1234||");
+check("code: single-quoted camelCase keys",
+	target(Targets.fromCode('await tools["cua-driver"].computer({\'windowId\': 5, \'pid\': 7})').target) === "5|7||");
+check("code: app name with an apostrophe survives",
+	target(Targets.fromCode('await tools["cua-driver"].apps({"app": "O\'Brien"})').target) === "0|0|O'Brien|");
+check("code: a value with escaped quotes and a fake quoted key does not override window_id",
+	target(Targets.fromCode('await tools["cua-driver"].computer({window_id: 5, text: "say \\"window_id\\": 99"})').target) === "5|0||");
+check("code: a ternary in a value does not leak its branches as keys",
+	target(Targets.fromCode('await tools["cua-driver"].computer({window_id: 5, note: cond ? "a" : "window_id: 99"})').target) === "5|0||");
+check("code: a template literal with ${} in a value does not leak a fake key",
+	target(Targets.fromCode('await tools["cua-driver"].computer({window_id: 5, note: `window_id: ${99}`})').target) === "5|0||");
+check("code: a template holding a quoted key and ${} is blanked",
+	target(Targets.fromCode('await tools["cua-driver"].computer({window_id: 5, note: `say "window_id": ${99}`})').target) === "5|0||");
+
+// Literal target keys inside a string must not override the call's real arguments.
+check("code: window_id inside a string does not override the literal window_id",
+	target(Targets.fromCode('await tools["cua-driver"].click({window_id: 7, note: "window_id: 5"});').target) === "7|0||");
+check("code: pid inside a string does not override the literal pid",
+	target(Targets.fromCode('await tools["cua-driver"].click({pid: 7, note: "pid: 5"});').target) === "0|7||");
+check("code: app inside a string does not override the literal launch",
+	target(Targets.fromCode('await tools["cua-driver"].apps({launch: "Notepad", note: \'app: "Firefox"\'});').target) === "0|0|Notepad|");
+check("code: select inside a string does not override the literal select",
+	target(Targets.fromCode('await tools["cua-driver"].apps({select: 21080, note: "select: 5"});').target) === "0|21080||");
+check("code: window inside a string does not override the literal computer window",
+	target(Targets.fromCode('await tools["cua-driver"].computer({window: 3344852, note: "window: 5"});').target) === "3344852|0||");
+
+// An alias only applies after its declaration, never to an earlier call that happens to share the name.
+check("code: a call before an alias declaration is not attributed to it",
+	Targets.fromCode('c({window_id: 5}); const c = tools["cua-driver"].computer;') === undefined);
+check("code: an alias declared before its call is used",
+	target(Targets.fromCode('const c = tools["cua-driver"].computer; c({window_id: 5});').target) === "5|0||");
+
 // AUTHORIZED is balanced JSON: text (and braces) after it do not corrupt the parse, and the
 // entry matching the current view wins over the first listed.
 const authorizedTail = 'Windows in authorized app: {"3344852":{"bounds":{"height":1380,"width":3440,"x":0,"y":0},"title":"OpenCode Dev"}}\nObserve it with computer({}).';

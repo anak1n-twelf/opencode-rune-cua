@@ -62,11 +62,13 @@ for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 // The client is gone when stdin closes (Rune reloaded the MCP entry or quit). cua-driver does not always exit on its
 // own stdin ending, so give the last reply a moment to flush, then stop it and leave. Without this every restart
 // left a proxy and a driver behind.
+// CUA_PROXY_CLOSE_GRACE_MS shortens this grace in tests; production keeps the 1.5 s default.
+const closeGraceMs = Number(process.env.CUA_PROXY_CLOSE_GRACE_MS);
 process.stdin.once('close', () => {
   setTimeout(() => {
     if (driver.exitCode === null) driver.kill();
     process.exit(process.exitCode ?? 0);
-  }, 1500);
+  }, Number.isFinite(closeGraceMs) && closeGraceMs >= 0 ? closeGraceMs : 1500);
 });
 
 // ---------------------------------------------------------------- halo feed
@@ -218,7 +220,6 @@ async function gateToolsCall(msg) {
 let modern = false;
 let requestMeta = null; // the client's latest request _meta, reused for the proxy's own requests
 function noteProtocol(line, msg) {
-  if (!modern && line.includes('2026-07-28')) modern = true;
   const meta = msg?.params?._meta;
   if (meta && typeof meta === 'object' && meta['io.modelcontextprotocol/protocolVersion']) requestMeta = meta;
 }
